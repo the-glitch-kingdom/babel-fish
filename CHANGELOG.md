@@ -18,25 +18,27 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
-- **Every standards rule template is compacted**, with no command, setting or
-  NEVER dropped (checked by diffing each template's backticked tokens and NEVER
-  count against 3.4.0). Rules on one idea are merged: `test-strategy` 7 → 4,
-  `git-workflow` 7 → 6 (sync and branch are one step), `secrets-management`
-  7 → 6, `database-schema` 9 → 7, `dependency-versions` and `docker-volumes`
+- **Every standards rule template is compacted.** Each template's backticked
+  tokens and NEVER count were diffed against 3.4.0: every command and setting
+  survives except `[[folder]]` in `repo-structure` (the manifest explains
+  itself), and `test-strategy`'s "NEVER re-prove at a higher level" is now
+  carried by "once, at the lowest level". Rules on one idea are merged:
+  `test-strategy` 7 → 4, `git-workflow` 7 → 6 (sync and branch are one step),
+  `database-schema` 9 → 7, `dependency-versions` and `docker-volumes`
   4 and 5 → 3 and 4. The runbook and registry "Adding…" sections are prose
   instead of numbered lists. Characters per template:
 
   | Rule | Loads | 3.4.0 | Now |
   |---|---|---|---|
-  | `ci-pipelines` | every session | 3,151 | 2,450 |
-  | `test-strategy` | every session | 2,087 | 1,362 |
-  | `secrets-management` | every session | 1,979 | 1,651 |
+  | `ci-pipelines` | every session | 3,151 | 2,468 |
+  | `test-strategy` | every session | 2,087 | 1,403 |
+  | `secrets-management` | every session | 1,979 | 1,698 |
   | `operational-runbook` | every session | 1,760 | 1,545 |
   | `git-workflow` | every session | 1,666 | 1,474 |
   | `repo-structure` | every session | 1,179 | 986 |
   | `tool-registry` | every session | 1,118 | 936 |
   | `long-runs` (new) | every session | — | 978 |
-  | **every session** | | **12,940** | **11,382** (10,404 without `long-runs`) |
+  | **every session** | | **12,940** | **11,488** (10,510 without `long-runs`) |
   | `database-schema` | matching files | 1,851 | 1,709 |
   | `dependency-versions` | matching files | 1,289 | 1,225 |
   | `docker-volumes` | matching files | 1,280 | 1,213 |

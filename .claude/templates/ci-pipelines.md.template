@@ -13,10 +13,11 @@ skipping or `continue-on-error` on a check to shorten a run.
    entries: build once and pass the artifact on, cache dependencies by lockfile hash, and use a
    matrix only for real differences (runtime versions, OS).
 3. **Scan what changed** (path filters, changed-files or affected-only modes), with one full run on
-   `{{DEFAULT_BRANCH}}` or a schedule. Cheap checks (lint, types) before slow tests, independent jobs
-   in parallel, dependent ones chained (`needs:`), superseded PR runs cancelled (`concurrency:` with
+   `{{DEFAULT_BRANCH}}` or a schedule.
+4. **Fail fast**: cheap checks (lint, types) before slow tests, independent jobs in parallel,
+   dependent ones chained (`needs:`), superseded PR runs cancelled (`concurrency:` with
    `cancel-in-progress: true`).
-4. **A PR that changes CI** says which jobs merged, what each still covers, and the run time before and after.
+5. **A PR that changes CI** says which jobs merged, what each still covers, and the run time before and after.
 
 ## Security scanning
 
