@@ -4,20 +4,17 @@
 
 ## Adding an entry
 
-Every entry is a **pointer record**: what you see, the one-line fix, and where the detail lives.
+Every entry is a **pointer record**: what you see, the one-line fix, and the doc with the detail.
 
 ```
 - **<symptom, tool or procedure>**: <one-line fix or rule>. → `<path to the doc>`
 ```
 
-1. **The detail goes in a doc, not here.** If the repo uses hit-em-with-the-docs (it has a
-   `.documentation/` folder), write it the hewtd way: a gotcha is a fact under
-   `.documentation/knowledge-base/facts/` (tagged `gotcha`, with an `## Instead` section and a
-   `verify_command`), a tool or procedure is a doc in its domain folder. Then run `hewtd maintain`
-   and add the pointer record here. Without hewtd, use the repo's docs folder.
-2. **Inline only what has no doc yet**, in two or three lines, and move it out when it grows.
-3. **NEVER put a secret, credential or environment-specific value here.** Name the variable
-   (`DATABASE_URL`) and where its value lives, never the value.
+With hit-em-with-the-docs (a `.documentation/` folder), a gotcha is a fact under
+`.documentation/knowledge-base/facts/` (tagged `gotcha`, with an `## Instead` section and a
+`verify_command`) and a tool or procedure is a doc in its domain folder; then run `hewtd maintain`.
+Otherwise use the repo's docs folder. Inline only what has no doc yet, in two or three lines. NEVER
+put a secret or environment-specific value here: name the variable (`DATABASE_URL`) and where it lives.
 
 ## Environment Differences
 

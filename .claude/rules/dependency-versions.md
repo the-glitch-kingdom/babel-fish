@@ -13,13 +13,12 @@ paths:
 
 > Written once by babel-fish; yours to edit.
 
-1. **ALWAYS use the latest stable version** of every package, runtime, tool, image, CI action and
-   service; where an LTS line exists (Node, Java, Ubuntu, …), the newest LTS. NEVER a pre-release
-   (alpha, beta, rc, nightly, canary, `next`).
+1. **ALWAYS the latest stable version** of every package, runtime, tool, image, CI action and
+   service, and the newest LTS where one exists (Node, Java, Ubuntu). NEVER a pre-release (alpha,
+   beta, rc, nightly, canary, `next`).
 2. **Look it up; never trust memory**: `npm view <pkg> version`, `pip index versions <pkg>`,
    `go list -m -versions <mod>`, or the release page.
-3. **The only exception is a newer version that was tried and failed.** Pin the newest one that
-   works and record it twice: a comment at the pin (what broke, the version, the date) and an entry
-   under Known Issues in `.claude/rules/operational-runbook.md`. An unrecorded pin is drift: bump it.
-4. **Recheck a recorded pin whenever you touch that dependency**; once the newest works, drop the
-   pin, the comment and the runbook entry together.
+3. **The only exception is a newer version that was tried and failed**: pin the newest that works,
+   with a comment at the pin (what broke, the version, the date) and an entry under Known Issues in
+   `.claude/rules/operational-runbook.md`. An unrecorded pin is drift: bump it. Recheck the pin
+   whenever you touch that dependency, and drop pin, comment and entry together once the newest works.
