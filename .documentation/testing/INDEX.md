@@ -3,7 +3,7 @@ title: Testing Documentation Index
 tier: reference
 domains: [testing]
 status: active
-last_updated: '2026-11-08'
+last_updated: '2027-01-01'
 version: '1.0.0'
 generated: true
 purpose: Complete listing of testing documentation
@@ -40,4 +40,4 @@ This domain covers: test, testing, tests, unit, unit-test, integration, integrat
 
 ---
 
-*Last updated: 2026-11-08*
+*Last updated: 2027-01-01*

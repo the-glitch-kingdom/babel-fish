@@ -3,7 +3,7 @@ title: API Registry
 tier: reference
 domains: [api]
 status: active
-last_updated: '2026-11-08'
+last_updated: '2027-01-01'
 version: '1.0.0'
 generated: true
 purpose: Quick reference for api documentation
@@ -28,7 +28,7 @@ purpose: Quick reference for api documentation
 
 ## Recently Updated
 
-- [Babel-fish glossary contract](glossary-contract.md) - 2026-11-07
+- [Babel-fish glossary contract](glossary-contract.md) - 2027-01-01
 - [Skill parser contract](skill-parser-contract.md) - 2026-09-04
 
 ## By Status
@@ -51,4 +51,4 @@ purpose: Quick reference for api documentation
 
 ---
 
-*Last updated: 2026-11-08*
+*Last updated: 2027-01-01*

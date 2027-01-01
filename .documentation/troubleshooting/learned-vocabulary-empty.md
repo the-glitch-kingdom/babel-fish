@@ -3,8 +3,8 @@ title: Learned vocabulary is empty
 tier: guide
 domains: [troubleshooting]
 status: active
-last_updated: '2026-09-04'
-version: '1.0.0'
+last_updated: '2027-01-01'
+version: '1.1.0'
 purpose: Why section 17 has no entries, and how to tell an expected empty result from a broken miner
 ---
 
@@ -53,9 +53,11 @@ To re-examine everything without writing:
 python3 .claude/project-map/mine-sessions.py --dry-run --verbose --all
 ```
 
-Delete `.claude/project-map/.mine-cursor.json` to genuinely re-mine from
-scratch — and reset `learned-vocabulary.json` at the same time, or the scores
-double.
+To genuinely re-mine from scratch, delete `learned-vocabulary.json`: a cursor
+without its vocabulary is ignored (3.6.0+). Never delete the cursor alone: the
+vocabulary stays and every score doubles.
+
+In a linked worktree, both files live in the main checkout, not the worktree.
 
 ## 4. Did it mine, but score below threshold?
 

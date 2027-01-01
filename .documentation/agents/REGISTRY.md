@@ -3,7 +3,7 @@ title: Agents Registry
 tier: reference
 domains: [agents]
 status: active
-last_updated: '2026-11-08'
+last_updated: '2027-01-01'
 version: '1.0.0'
 generated: true
 purpose: Quick reference for agents documentation
@@ -36,4 +36,4 @@ purpose: Quick reference for agents documentation
 
 ---
 
-*Last updated: 2026-11-08*
+*Last updated: 2027-01-01*

@@ -21,6 +21,7 @@ None deployed: babel-fish ships as an npm package and a Claude Code plugin. Rele
 - **A grader Secret Safety hit**: some write path bypassed `redact_secrets()`; route it through, never loosen the pattern, rotate anything ever committed. → `.documentation/knowledge-base/facts/map-env-section-never-holds-values.md`
 - **"No changes detected" after a real edit**: the file is outside the watch set (`.claude/` is never watched); `--force` bypasses it. → `.documentation/architecture/project-map-watch-set.md`
 - **Editing a doc body doesn't regenerate the map**: by design, docs hash without mtime. → `.documentation/architecture/project-map-watch-set.md`
+- **A commit from another checkout changes the map, or carries mined words**: a committed section read a local input (untracked file, real `.env`, symlinked skill, mined vocabulary); read through `tracked()`, keep per-machine data in local sections 17/18. → `.documentation/knowledge-base/facts/committed-map-reads-tracked-files-only.md`
 - **Learned vocabulary mines nothing**: often correct, lands one session late, and silence proves nothing; never delete `.mine-cursor.json` alone (double-counts). → `.documentation/troubleshooting/learned-vocabulary-empty.md`
 
 ### Tests and hooks

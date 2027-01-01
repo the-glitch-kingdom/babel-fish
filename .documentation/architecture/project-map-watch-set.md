@@ -3,8 +3,8 @@ title: Project map watch set
 tier: reference
 domains: [architecture]
 status: active
-last_updated: '2026-11-07'
-version: '1.1.0'
+last_updated: '2027-01-01'
+version: '1.2.0'
 purpose: How generate.py decides which files can trigger a regeneration, and why the rules differ per file kind
 ---
 
@@ -27,11 +27,19 @@ the least obvious mechanism in the codebase and the one most likely to be
 
 ## Every scan starts from one file list: `repo_files()`
 
-No scan walks the tree itself. `repo_files()` lists
-`git ls-files --cached --others --exclude-standard`, which is tracked files
-plus untracked files that git does not ignore, then drops anything under
-`IGNORE_DIRS` (`.claude/` is tracked but never mapped). Outside a git work tree
-it falls back to `os.walk`, which prunes `IGNORE_DIRS` *before* descending.
+No scan walks the tree itself. `repo_files()` lists tracked files
+(`git ls-files --cached`), then drops anything under `IGNORE_DIRS` (`.claude/`
+is tracked but never mapped). A repo that tracks nothing yet lists its
+non-ignored files instead, so a first install still maps it. Outside a git work
+tree it falls back to `os.walk`, which prunes `IGNORE_DIRS` *before* descending.
+Direct reads (compose files, env files, skills, `package.json`, `Makefile`,
+`Caddyfile`) go through `tracked()`.
+
+**An untracked file is never an input** (3.6.0+,
+[#31](https://github.com/the-glitch-kingdom/babel-fish/issues/31)). The map is
+committed, so it must come out the same from any checkout: a worktree or fresh
+clone has no untracked files, no real `.env`, no skills symlinked into
+`node_modules` and no mined vocabulary, and used to commit a smaller map.
 Every consumer filters this list: the watch set, the docs list, migrations,
 feature dirs, auth, proxy configs and background jobs.
 
