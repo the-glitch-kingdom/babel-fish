@@ -34,9 +34,12 @@ def make_project(root: Path, claude_md: str = "# Project\n", rules: dict[str, st
     return root
 
 
-def check(root: Path, *flags: str) -> subprocess.CompletedProcess:
+def check(root: Path, *flags: str, home: Path | None = None) -> subprocess.CompletedProcess:
+    """HOME always points at a fixture: the real ~/.claude must never reach a test."""
+    import os
+    env = {**os.environ, "HOME": str(home or root / ".no-home")}
     return subprocess.run([sys.executable, str(SCRIPT), "--project-root", str(root), *flags],
-                          capture_output=True, text=True)
+                          capture_output=True, text=True, env=env)
 
 
 # ── budget ───────────────────────────────────────────────────────────────────
@@ -85,6 +88,36 @@ def test_path_scoped_rule_pointers_are_still_checked(tmp):
 def test_warn_only_exits_zero(tmp):
     r = check(make_project(tmp, rules={"huge.md": "x" * 2_000}), "--budget", "1000", "--warn-only")
     assert r.returncode == 0 and "FAIL" in r.stdout, r.stdout
+
+
+def test_default_budget_is_40k(tmp):
+    r = check(make_project(tmp, claude_md="x" * 41_000))
+    assert r.returncode == 1 and "FAIL  auto-loaded context is under 40,000" in r.stdout, r.stdout
+
+
+def test_files_from_parents_and_home_are_listed_never_counted(tmp):
+    """#53: parent folders and ~/.claude load too, but differ per machine, so a
+    commit must not pass for one person and fail for another."""
+    root = make_project(tmp / "parent/project")
+    (tmp / "parent/CLAUDE.md").write_text("p" * 50_000)
+    home = tmp / "home"
+    (home / ".claude/rules").mkdir(parents=True)
+    (home / ".claude/CLAUDE.md").write_text("u" * 700)
+    (home / ".claude/rules/mine.md").write_text("r" * 300)
+    (home / ".claude/rules/scoped.md").write_text('---\npaths:\n  - "**/*.go"\n---\n' + "s" * 300)
+    (tmp / "parent/CLAUDE.local.md").symlink_to(home / ".claude/CLAUDE.md")  # one file, two routes
+    r = check(root, home=home)
+    assert r.returncode == 0, "outside files must not count towards the budget:\n" + r.stdout
+    out = r.stdout[r.stdout.index("also loaded"):r.stdout.index("not counted at all")]
+    assert "50,000" in out and "parent/CLAUDE.md" in out, out
+    assert "~/.claude/CLAUDE.md" in out and "~/.claude/rules/mine.md" in out, out
+    assert "scoped.md" not in out, "a path-scoped user rule does not load at launch"
+    assert "CLAUDE.local.md" not in out, "the same file reached twice is listed once"
+
+
+def test_long_file_warns_but_passes(tmp):
+    r = check(make_project(tmp, claude_md="line\n" * 250))
+    assert r.returncode == 0 and "WARN  CLAUDE.md: 251 lines" in r.stdout, r.stdout
 
 
 # ── pointers ─────────────────────────────────────────────────────────────────

@@ -9,8 +9,11 @@ every session (a rule with `paths:` loads only once Claude touches a matching fi
 harness limit (150k chars) rules stop binding and nothing reports it; before
 that, growth is one paragraph at a time and nobody sees the total. Three checks:
 
-1. BUDGET    — total chars under --budget (default 60k, well under the limit).
-               Path-scoped rules are listed but left out of the total.
+1. BUDGET    — total chars under --budget (default 40k, well under the limit).
+               Path-scoped rules are listed but left out of the total. So are
+               files loaded from outside the project (parent folders, ~/.claude):
+               they differ per machine, so they are listed, never counted (#53).
+               A file over 200 lines gets a WARN, never a FAIL.
 2. POINTERS  — every `→ `path``, backticked `.documentation/…md` path and
                relative markdown link names a file that exists. hewtd link-checks
                only INSIDE `.documentation/`, so archiving or renaming a doc a
@@ -38,7 +41,11 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).parent.parent.parent
 
 HARNESS_LIMIT = 150_000
-DEFAULT_BUDGET = 60_000
+DEFAULT_BUDGET = 40_000
+# Anthropic's guidance: "target under 200 lines per CLAUDE.md file". A warning only.
+LINE_WARN = 200
+# Managed policy files, loaded for every user on the machine.
+MANAGED = (Path("/etc/claude-code/CLAUDE.md"), Path("/Library/Application Support/ClaudeCode/CLAUDE.md"))
 # Maps whose lines describe (tools, traps, vocabulary) rather than rule — exempt
 # from the ALWAYS/NEVER form. project-vocabulary.md is babel-fish's own output.
 DEFAULT_DESCRIPTIVE = {"operational-runbook.md", "project-vocabulary.md", "tool-registry.md"}
@@ -63,6 +70,32 @@ def loaded() -> dict[str, str]:
     paths += sorted((PROJECT_ROOT / ".claude" / "rules").rglob("*.md"))
     return {p.relative_to(PROJECT_ROOT).as_posix(): p.read_text(encoding="utf-8", errors="replace")
             for p in paths if p.is_file()}
+
+
+def also_loaded(own: dict[str, str]) -> dict[str, str]:
+    """-> {display path: text} Claude Code loads from outside the project at launch.
+
+    CLAUDE.md and CLAUDE.local.md in every parent folder (the filesystem root is
+    skipped), ~/.claude/CLAUDE.md, ~/.claude/rules/ without `paths:`, and the
+    managed policy file. A file reachable twice (a symlink) is listed once.
+    """
+    seen = {(PROJECT_ROOT / k).resolve() for k in own}
+    home = Path.home() / ".claude"
+    # Claude Code's order, broadest first, so a file reached twice shows under its first name.
+    paths = [*MANAGED, home / "CLAUDE.md", *sorted((home / "rules").rglob("*.md"))]
+    paths += [d / n for d in reversed(PROJECT_ROOT.resolve().parents) if d != d.parent
+              for n in ("CLAUDE.md", "CLAUDE.local.md")]
+    out = {}
+    for p in paths:
+        if not p.is_file() or p.resolve() in seen:
+            continue
+        seen.add(p.resolve())
+        text = p.read_text(encoding="utf-8", errors="replace")
+        if p.parent != home and home in p.parents and path_scoped(text):
+            continue
+        shown = p.as_posix().replace(Path.home().as_posix(), "~", 1)
+        out[shown] = text
+    return out
 
 
 def path_scoped(text: str) -> bool:
@@ -130,6 +163,17 @@ def run(budget: int, map_style: bool, descriptive: set[str]) -> int:
         for k, t in ranked:
             if k in scoped:
                 print(f"        {len(t):>7,}  {k}")
+    outside = also_loaded(files)
+    if outside:
+        print("      also loaded from this machine -- not in the total (differs per machine):")
+        for k, t in sorted(outside.items(), key=lambda kv: -len(kv[1])):
+            print(f"        {len(t):>7,}  {k}")
+        print(f"        {total + sum(map(len, outside.values())):>7,}  with the project's files")
+    print("      not counted at all: plugin hook output, skill descriptions, MCP server instructions")
+    for k, t in ranked:
+        n = t.count("\n") + 1
+        if k not in scoped and n > LINE_WARN:
+            print(f"  WARN  {k}: {n} lines -- Anthropic suggests under {LINE_WARN} per file")
 
     print("\nevery pointer resolves")
     for k, t in files.items():

@@ -255,8 +255,10 @@ Each is written **once** and then belongs to the repo: re-running the installer 
 
 Everything in `CLAUDE.md` and `.claude/rules/` loads into every session, and past Claude Code's 150k-char limit rules stop binding silently. When those files are staged, the pre-commit hook runs `context-check.py` and blocks the commit if:
 
-- the total exceeds the budget (default 60,000 chars), or
+- the total exceeds the budget (default 40,000 chars since 3.6.0; path-scoped rules don't count), or
 - a pointer names a file that doesn't exist. hewtd only link-checks inside `.documentation/`, so a renamed doc breaks a rule's pointer unnoticed.
+
+It also lists what loads from outside the project: `CLAUDE.md` and `CLAUDE.local.md` in parent folders, `~/.claude/CLAUDE.md`, `~/.claude/rules/` and the managed policy file. Those differ per machine, so they never count towards the budget. A file over 200 lines gets a warning (Anthropic suggests under 200 lines per `CLAUDE.md`). Plugin hook output, skill descriptions and MCP server instructions also load but can't be measured from files.
 
 Opt in to `--map-style` to also require every rule bullet to read `` - ALWAYS|NEVER <rule> — <why> → `doc` ``. See [auto-loaded context check](./.documentation/standards/auto-loaded-context-check.md).
 

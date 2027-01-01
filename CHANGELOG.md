@@ -45,6 +45,15 @@ All notable changes to this project will be documented in this file.
   Free, Pro and Team: public repos only), otherwise an environment limited to
   the default branch or release tags.
 
+- **`context-check.py` shows everything that loads (#53).** It lists what Claude
+  Code also loads from outside the project (`CLAUDE.md` and `CLAUDE.local.md`
+  in parent folders, `~/.claude/CLAUDE.md`, `~/.claude/rules/`, the managed
+  policy file) on a separate line, never counted towards the budget, since it
+  differs per machine. It says that plugin hook output, skill descriptions and
+  MCP server instructions are not counted. The default budget drops from
+  60,000 to 40,000 characters, and a file over 200 lines gets a warning that
+  never blocks. A repo over 40,000 passes `--budget N` in its pre-commit hook.
+
 ### Upgrading
 
 Re-run `babel-fish init` (or `bash .claude/install.sh`) in each repo. The
