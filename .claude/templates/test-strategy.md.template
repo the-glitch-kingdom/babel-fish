@@ -1,3 +1,18 @@
+---
+paths:
+  - "**/tests/**"
+  - "**/test/**"
+  - "**/__tests__/**"
+  - "**/e2e/**"
+  - "**/*.test.*"
+  - "**/*.spec.*"
+  - "**/test_*.py"
+  - "**/*_test.py"
+  - "**/*_test.go"
+  - "**/conftest.py"
+  - "**/pytest.ini"
+  - "**/{jest,vitest,playwright}.config.*"
+---
 # {{PROJECT_NAME}} — Test Strategy
 
 > Written once by babel-fish; yours to edit.

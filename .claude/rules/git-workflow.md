@@ -18,3 +18,5 @@
 6. **After a merge, sync (rule 1), then delete the branch locally and on the remote**:
    `git branch -d <branch> && git push origin --delete <branch> && git fetch --prune`. Use `-d`,
    never `-D`, except after a squash merge you have confirmed.
+7. **Before changing CI or tests**, even by shell command, read the CI and test rules in
+   `.claude/rules/`: they load on their own only when Claude opens a matching file.

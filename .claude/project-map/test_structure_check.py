@@ -701,13 +701,19 @@ def test_install_writes_standards_rules_once(tmp):
     # Path-scoped: frontmatter must survive rendering, or the rule loads every session.
     assert docker.startswith("---\npaths:\n") and (rules / "dependency-versions.md").read_text().startswith("---\npaths:\n")
     ci = (rules / "ci-pipelines.md").read_text()
-    assert ci.startswith("# ") and "{{" not in ci and "runs once" in ci and "## Deployments" in ci, ci[:400]
+    assert ci.startswith("---\npaths:\n") and "{{" not in ci and "runs once" in ci and "## Deployments" in ci, ci[:400]
+    # #53: the four added points, and the reviewers Free/Pro/Team lack in private repos.
+    for point in ("2 minutes", "Fewest jobs", "HEAD^{tree}", "owner agrees first", "public repos only"):
+        assert point in ci, point
+    assert "full run on" not in ci, "a full run after every merge contradicts 'never again after the merge'"
     layout = (rules / "repo-structure.md").read_text()
     assert "{{" not in layout and "structure-check.py --detect" in layout, layout[:400]
     hygiene = (rules / "code-hygiene.md").read_text()
     assert hygiene.startswith("---\npaths:\n") and "{{" not in hygiene and "Keep tests lean" not in hygiene, hygiene[:400]
     tests = (rules / "test-strategy.md").read_text()
-    assert tests.startswith("# ") and "{{" not in tests and "lowest level" in tests and "can fail" in tests, tests[:400]
+    assert tests.startswith("---\npaths:\n") and "{{" not in tests and "lowest level" in tests and "can fail" in tests, tests[:400]
+    # Path-scoped rules miss edits made by shell command: an every-session rule points at them.
+    assert "Before changing CI or tests" in git, git[-400:]
     db = (rules / "database-schema.md").read_text()
     assert db.startswith("---\npaths:\n") and "{{" not in db and "idempotent" in db, db[:400]
     runs = (rules / "long-runs.md").read_text()
