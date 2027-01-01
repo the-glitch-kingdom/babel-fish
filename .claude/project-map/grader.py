@@ -175,7 +175,7 @@ def grade_vocabulary_accuracy() -> GradeResult:
         # Location may contain multiple paths separated by ', '
         paths = [p.strip() for p in loc.split(',')]
         any_exists = any((PROJECT_ROOT / p).exists() for p in paths if p and not p.startswith('('))
-        if any_exists or loc.startswith('[LEARNED]') or '(learned' in loc.lower():
+        if any_exists:
             valid += 1
         else:
             issues.append(f"Vocab entry points to non-existent path: {loc[:60]}")
