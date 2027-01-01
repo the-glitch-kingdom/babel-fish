@@ -362,6 +362,44 @@ SKILL
     ok "Rendered: $out"
 }
 
+# Per-machine files: mined from this user's chats, or local state. Never committed (#52).
+LOCAL_FILES=(
+    .claude/project-map/learned-vocabulary.json
+    .claude/project-map/.mine-cursor.json
+    .claude/project-map/sections/17-learned-vocabulary.md
+    .claude/project-map/sections/18-dead-code.md
+    .claude/.babel-fish-update-cache.json
+)
+
+_ignore_local_files() {
+    local project_root="$1" gitignore="$1/.gitignore" marker="# babel-fish: per-machine files"
+    if grep -qF "$marker" "$gitignore" 2>/dev/null; then
+        ok ".gitignore already lists babel-fish's per-machine files"
+    else
+        {
+            [ -s "$gitignore" ] && [ -n "$(tail -c1 "$gitignore")" ] && echo
+            echo "$marker, never committed (mined from your sessions)"
+            printf '%s\n' "${LOCAL_FILES[@]}"
+        } >> "$gitignore"
+        ok "Added babel-fish's per-machine files to .gitignore"
+    fi
+    # Installs before 3.6.0 committed some of them. Untrack, keep the files on disk.
+    git -C "$project_root" rev-parse --is-inside-work-tree >/dev/null 2>&1 || return 0
+    local tracked
+    tracked=$(git -C "$project_root" ls-files -- "${LOCAL_FILES[@]}")
+    if [ -n "$tracked" ]; then
+        # shellcheck disable=SC2086  # fixed paths, no spaces
+        git -C "$project_root" rm --cached -q -- $tracked
+        ok "Stopped tracking (files kept on disk): $(echo $tracked | tr '\n' ' ')"
+        info "Commit that change; git history still holds the old copies."
+    fi
+}
+
+# Apply one sed expression to a hook in place; cat keeps the hook's mode.
+_edit_hook() {
+    sed -e "$2" "$1" > "$1.tmp" && cat "$1.tmp" > "$1" && rm -f "$1.tmp"
+}
+
 _install_git_hooks() {
     local project_root="$1"
     local hooks_dir="$2"
@@ -381,9 +419,11 @@ if echo "$STAGED_FILES" | grep -qE "$EXTENSIONS_PATTERN" 2>/dev/null; then
         if [ -n "$PYTHON" ]; then
             echo "[codebase-mapper] Regenerating project map..."
             if $PYTHON "$MAP_SCRIPT" 2>/dev/null; then
+                # Mined vocabulary and local sections 17/18 are per machine: never staged (#52).
                 git add .claude/project-map/PROJECT_MAP.md .claude/project-map/checksums.json \
-                        .claude/project-map/sections/*.md .claude/project-map/learned-vocabulary.json \
-                        .claude/project-map/glossary.json 2>/dev/null || true
+                        .claude/project-map/sections/ .claude/project-map/glossary.json \
+                        :!.claude/project-map/sections/17-learned-vocabulary.md \
+                        :!.claude/project-map/sections/18-dead-code.md 2>/dev/null || true
             fi
         fi
     fi
@@ -442,13 +482,24 @@ SNIPPET
     if ! grep -q 'Codebase Mapper' "$pre_commit" 2>/dev/null; then
         { echo ""; echo "$hook_snippet"; } >> "$pre_commit"
         ok "Added Codebase Mapper to pre-commit hook"
-    elif ! grep -q 'project-map/glossary.json' "$pre_commit"; then
-        # Hooks installed before #29 never staged glossary.json; cat keeps the hook's mode.
-        sed -e 's|learned-vocabulary.json 2>/dev/null|learned-vocabulary.json .claude/project-map/glossary.json 2>/dev/null|' \
-            "$pre_commit" > "$pre_commit.tmp" && cat "$pre_commit.tmp" > "$pre_commit" && rm -f "$pre_commit.tmp"
-        ok "Codebase Mapper now stages glossary.json"
     else
-        ok "pre-commit hook already contains Codebase Mapper snippet"
+        # Only the lines each fix changed, never the whole block: the block is the user's
+        # once written. The #29 step runs first; the #52 step rewrites the line it leaves.
+        if ! grep -q 'project-map/glossary.json' "$pre_commit"; then
+            # Hooks installed before #29 never staged glossary.json.
+            _edit_hook "$pre_commit" 's|learned-vocabulary.json 2>/dev/null|learned-vocabulary.json .claude/project-map/glossary.json 2>/dev/null|'
+            ok "Codebase Mapper now stages glossary.json"
+        fi
+        if grep -q 'project-map/learned-vocabulary.json' "$pre_commit"; then
+            # Hooks installed before #52 staged the mined vocabulary (private, per machine).
+            _edit_hook "$pre_commit" 's|\.claude/project-map/sections/\*\.md \.claude/project-map/learned-vocabulary\.json|.claude/project-map/sections/ :!.claude/project-map/sections/17-learned-vocabulary.md :!.claude/project-map/sections/18-dead-code.md|'
+            if grep -q 'project-map/learned-vocabulary.json' "$pre_commit"; then
+                warn "pre-commit still stages learned-vocabulary.json (edited by hand?): remove it from the git add line"
+            else
+                ok "Codebase Mapper no longer stages the mined vocabulary"
+            fi
+        fi
+        ok "pre-commit hook contains Codebase Mapper snippet"
     fi
     if ! grep -q 'Context Check' "$pre_commit" 2>/dev/null; then
         { echo ""; echo "$check_snippet"; } >> "$pre_commit"
@@ -564,6 +615,7 @@ if $DRY_RUN; then
     _dry "write $CLAUDE_DIR/skills/<project>-developer-skill/SKILL.md"
     _dry "write .githooks/pre-commit"
     _dry "run   git config core.hooksPath .githooks"
+    _dry "append .gitignore  (per-machine files: mined vocabulary, its cursor, local sections 17-18; untracks any already committed, keeping them on disk)"
     _dry "write/update CLAUDE.md  (appends project map pointer)"
     echo
     printf '%b\n' "${CYAN}${BOLD}  What the installer will NOT do:${RESET}"
@@ -722,6 +774,7 @@ banner "Step 5: Git Hooks"
 HOOKS_DIR="$PROJECT_ROOT/.githooks"
 mkdir -p "$HOOKS_DIR"
 _install_git_hooks "$PROJECT_ROOT" "$HOOKS_DIR"
+_ignore_local_files "$PROJECT_ROOT"
 
 # ── Step 6: Update CLAUDE.md ──────────────────────────────────────────────────
 banner "Step 6: Update CLAUDE.md"

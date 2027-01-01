@@ -35,16 +35,36 @@ SCRIPT_DIR   = Path(__file__).parent
 MAP_DIR      = SCRIPT_DIR
 SECTIONS_DIR = MAP_DIR / "sections"
 CHECKSUMS    = MAP_DIR / "checksums.json"
-LEARNED_VOC  = MAP_DIR / "learned-vocabulary.json"
+LEARNED_VOC  = MAP_DIR / "learned-vocabulary.json"  # rebound to the main checkout below
 GLOSSARY     = MAP_DIR / "glossary.json"
 # Bump when the glossary.json shape changes. Consumers should refuse a major
 # they do not recognise rather than guess.
-GLOSSARY_SCHEMA_VERSION = "2.0"
+GLOSSARY_SCHEMA_VERSION = "2.1"
 
 # Resolve project root: two levels up from .claude/project-map/
 PROJECT_ROOT = MAP_DIR.parent.parent
+# Sections built from mined vocabulary: local and gitignored, never committed (#52).
+LOCAL_SECTIONS = {'17', '18'}
+
+
+def main_checkout(root: Path) -> Path:
+    """The main working tree when `root` is a linked worktree, else `root`.
+
+    Mined vocabulary and its cursor are per machine and kept together in the main
+    checkout only: a worktree has no copy, and a second copy would mine the same
+    transcripts twice (#52).
+    """
+    try:
+        out = subprocess.run(['git', '-C', str(root), 'rev-parse', '--path-format=absolute',
+                              '--git-dir', '--git-common-dir'],
+                             capture_output=True, text=True, check=True, timeout=10).stdout.split()
+        git_dir, common = Path(out[0]), Path(out[1])
+    except (OSError, subprocess.SubprocessError, IndexError):
+        return root
+    return common.parent if git_dir != common and common.name == '.git' else root
 
 SECTIONS_DIR.mkdir(parents=True, exist_ok=True)
+LEARNED_VOC = main_checkout(PROJECT_ROOT) / '.claude' / 'project-map' / 'learned-vocabulary.json'
 
 
 def configure_paths(project_root: Path) -> None:
@@ -60,7 +80,7 @@ def configure_paths(project_root: Path) -> None:
     MAP_DIR      = project_root / '.claude' / 'project-map'
     SECTIONS_DIR = MAP_DIR / 'sections'
     CHECKSUMS    = MAP_DIR / 'checksums.json'
-    LEARNED_VOC  = MAP_DIR / 'learned-vocabulary.json'
+    LEARNED_VOC  = main_checkout(project_root) / '.claude' / 'project-map' / 'learned-vocabulary.json'
     GLOSSARY     = MAP_DIR / 'glossary.json'
     SECTIONS_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -130,20 +150,45 @@ IGNORE_DIRS = {
     '.claude', '.planning',
 }
 
+def git_tracked() -> set[str] | None:
+    """Repo-relative paths git tracks, or None outside a git work tree.
+
+    Tracked only (#31, #52): the map is committed, so it must come out the same from
+    any checkout. Untracked files, the real .env and skills symlinked into
+    node_modules differ per checkout and are not inputs. A repo that tracks nothing
+    yet (a fresh `git init`) lists its non-ignored files, so a first install still maps it.
+    """
+    rels: set[str] = set()
+    for extra in ([], ['--others', '--exclude-standard']):  # the second only while nothing is tracked
+        try:
+            out = subprocess.run(['git', '-C', str(PROJECT_ROOT), 'ls-files', '-z', '--cached', *extra],
+                                 capture_output=True, check=True, timeout=60).stdout
+        except (OSError, subprocess.SubprocessError):
+            return None
+        rels = {r for r in out.decode('utf-8', 'replace').split('\0') if r}
+        if rels:
+            break
+    return rels
+
+
+def tracked(paths) -> list[Path]:
+    """The given paths that are files git tracks (every existing file outside git)."""
+    listed = git_tracked()
+    return [p for p in paths if p.is_file() and (listed is None or _rel(p) in listed)]
+
+
 def repo_files() -> list[Path]:
-    """Every file under PROJECT_ROOT that git does not ignore, minus IGNORE_DIRS, sorted.
+    """Every file under PROJECT_ROOT that git tracks, minus IGNORE_DIRS, sorted.
 
     The one listing every scan uses: whole-tree rglob visited every gitignored cache
     (#43: 94,787 files on a real repo, 92,460 of them ignored, ~2 GB read). Outside a
     git work tree, os.walk prunes IGNORE_DIRS before descending. Not cached: callers
     add and delete files between calls, and a listing costs ~10 ms.
     """
-    try:
-        out = subprocess.run(
-            ['git', '-C', str(PROJECT_ROOT), 'ls-files', '-z', '--cached', '--others', '--exclude-standard'],
-            capture_output=True, check=True, timeout=60).stdout
-        rels = [r for r in out.decode('utf-8', 'replace').split('\0') if r]
-    except (OSError, subprocess.SubprocessError):
+    listed = git_tracked()
+    if listed is not None:
+        rels = list(listed)
+    else:
         rels = []
         for root, dirs, names in os.walk(PROJECT_ROOT):
             dirs[:] = [d for d in dirs if d not in IGNORE_DIRS]
@@ -229,9 +274,10 @@ def load_stack(stack_json_path: Path | None = None) -> dict:
                 return json.loads(path.read_text())
             except Exception:
                 pass
+    name = main_checkout(PROJECT_ROOT).name  # a worktree's folder name is not the project's (#31)
     return {
-        "name": PROJECT_ROOT.name,
-        "slug": re.sub(r'[^a-z0-9]', '-', PROJECT_ROOT.name.lower()).strip('-'),
+        "name": name,
+        "slug": re.sub(r'[^a-z0-9]', '-', name.lower()).strip('-'),
         "language": "unknown",
         "framework": "unknown",
         "database": "unknown",
@@ -593,10 +639,7 @@ class DockerComposeParser:
             'docker-compose.dev.yml', 'docker-compose.development.yml',
             'docker-compose.prod.yml', 'docker-compose.production.yml',
         ]
-        for name in candidates:
-            path = PROJECT_ROOT / name
-            if not path.exists():
-                continue
+        for path in tracked(PROJECT_ROOT / n for n in candidates):
             try:
                 data = self._load(path)
                 if data and isinstance(data.get('services'), dict):
@@ -668,8 +711,8 @@ class EnvParser:
                           manifest.read_text(encoding='utf-8', errors='replace'))
             if m:
                 dirs.append((PROJECT_ROOT / m.group(1).strip('/')).parent)
-        files = [d / n for d in dict.fromkeys(dirs) for n in self.CANDIDATES]
-        return [f for f in files if f.is_file()]
+        # Tracked only: .env.example counts, the real .env (ignored) never does (#31).
+        return tracked(d / n for d in dict.fromkeys(dirs) for n in self.CANDIDATES)
 
     def parse(self) -> list[dict]:
         seen: dict[str, list[str]] = {}
@@ -849,9 +892,6 @@ def is_test_path(rel: str) -> bool:
     return bool(TEST_PATH_RE.search(rel))
 
 
-# A learned single word found in more than this share of files is a common word,
-# not a name for something (#38: `active`, `config`, `errors`).
-GENERIC_LEARNED_SHARE = 0.20
 # Generated blobs (embeddings, coverage, lockfiles) say nothing about vocabulary.
 MAX_TOKEN_FILE_BYTES = 1_000_000
 
@@ -859,7 +899,7 @@ MAX_TOKEN_FILE_BYTES = 1_000_000
 def finalize_vocab(vocab: list[dict], corpus: list[Path], include_tests: bool = False) -> list[dict]:
     """Resolve every entry against the repo as it is now.
 
-    Paths that no longer exist are dropped (learned targets outlive renames),
+    Paths that no longer exist are dropped,
     files and directories are split, test files are left out unless asked for,
     and `specificity` — the share of `corpus` files containing every word of the
     term — is recorded so consumers can drop generic terms without a rescan.
@@ -894,8 +934,6 @@ def finalize_vocab(vocab: list[dict], corpus: list[Path], include_tests: bool = 
         share = round(hits[tuple(words)] / n_files, 4) if n_files and words else None
         if v.get('paths') and not (files or dirs):
             continue  # every location is gone or a test file
-        if v['type'] == 'learned' and (not files or (len(words) == 1 and (share or 0) > GENERIC_LEARNED_SHARE)):
-            continue
         out.append({**v, 'paths': files, 'dirs': dirs, 'specificity': share,
                     'location': next(iter(files + dirs), '')})
     return out
@@ -949,13 +987,8 @@ class VocabularyBuilder:
             self._add(vocab, self._name_to_aliases(prefix), 'api', [group[0].get('file', '')],
                       f"{len(group)} routes")
 
-        # Merge learned vocabulary. Targets arrive most-used first (mine-sessions).
-        learned = self._load_learned()
-        for alias, data in learned.items():
-            if data.get('score', 0) >= 5:
-                self._add(vocab, [alias], 'learned', list(data.get('targets', [])),
-                          f"learned from session (score: {data['score']:.1f})", score=data['score'])
-
+        # Learned vocabulary stays out: it is mined from private chats on one machine,
+        # and this vocabulary is committed (#52). It lives in local section 17.
         return list(vocab.values())
 
     def _name_to_aliases(self, name: str) -> list[str]:
@@ -973,13 +1006,12 @@ class VocabularyBuilder:
             aliases.append(clean)
         return list(dict.fromkeys(aliases))  # dedupe, preserve order
 
-    def _add(self, vocab: dict, aliases: list[str], type_: str, paths: list[str], notes: str,
-             score: float | None = None) -> None:
+    def _add(self, vocab: dict, aliases: list[str], type_: str, paths: list[str], notes: str) -> None:
         """One entry per term: spellings that normalize alike share it (#38).
 
         The first source to claim a term keeps it (section, notes), as before;
         a later spelling only joins `aliases`, and its paths only when it comes
-        from the same section, so a learned guess never lands on a parsed entry.
+        from the same section.
         """
         aliases = [a for a in aliases if norm_key(a)]
         if not aliases:
@@ -988,7 +1020,7 @@ class VocabularyBuilder:
         if key is None:
             key = norm_key(aliases[0])
             vocab[key] = {'alias': key, 'aliases': [], 'type': type_, 'paths': [],
-                          'location': '', 'notes': notes, 'score': score}
+                          'location': '', 'notes': notes, 'score': None}
         entry = vocab[key]
         for a in aliases:
             self._index.setdefault(norm_key(a), key)
@@ -997,15 +1029,6 @@ class VocabularyBuilder:
         if entry['type'] == type_:
             entry['paths'] += [p for p in paths if p and p not in entry['paths']]
             entry['location'] = entry['location'] or next(iter(entry['paths']), '')
-
-    def _load_learned(self) -> dict:
-        if LEARNED_VOC.exists():
-            try:
-                return json.loads(LEARNED_VOC.read_text())
-            except Exception:
-                pass
-        return {}
-
 
 # ── Skill / Command Manifest Parser ───────────────────────────────────────────
 
@@ -1017,8 +1040,9 @@ class SkillParser:
     alias -> location pair, which is what section 01 wants.
 
     The .claude/* patterns are globbed directly, the same way ToolsScanner
-    reaches .claude/skills, so a consuming project's installed skills are
-    picked up even though '.claude' is in IGNORE_DIRS. Those files are parsed
+    reaches .claude/skills, so a consuming project's committed skills are
+    picked up even though '.claude' is in IGNORE_DIRS; skills linked in from
+    node_modules are untracked and left out (#31). Those files are parsed
     but not watched, so they refresh on the next regeneration rather than
     immediately — see WATCHED_GLOBS.
     """
@@ -1033,7 +1057,7 @@ class SkillParser:
     def parse(self) -> list[dict]:
         found: dict[str, dict] = {}
         for pattern, kind in self.PATTERNS:
-            for f in sorted(PROJECT_ROOT.glob(pattern)):
+            for f in tracked(sorted(PROJECT_ROOT.glob(pattern))):
                 meta = self._frontmatter(f)
                 if meta is None:
                     continue
@@ -1107,7 +1131,7 @@ class ToolsScanner:
 
         # npm scripts
         pkg = PROJECT_ROOT / 'package.json'
-        if pkg.exists():
+        if tracked([pkg]):
             try:
                 data = json.loads(pkg.read_text())
                 for name, cmd in (data.get('scripts') or {}).items():
@@ -1117,7 +1141,7 @@ class ToolsScanner:
 
         # Makefile targets
         makefile = PROJECT_ROOT / 'Makefile'
-        if makefile.exists():
+        if tracked([makefile]):
             for line in makefile.read_text(encoding='utf-8', errors='replace').splitlines():
                 m = re.match(r'^([a-zA-Z][a-zA-Z0-9_-]+)\s*:', line)
                 if m and not m.group(1).startswith('.'):
@@ -1126,7 +1150,7 @@ class ToolsScanner:
         # Poetry / pip scripts
         for cfg in ['pyproject.toml', 'setup.cfg']:
             path = PROJECT_ROOT / cfg
-            if path.exists():
+            if tracked([path]):
                 text = path.read_text(encoding='utf-8', errors='replace')
                 for m in re.finditer(r'^\[tool\.poetry\.scripts\]\s*\n((?:\w.*\n)*)', text, re.MULTILINE):
                     for line in m.group(1).splitlines():
@@ -1135,15 +1159,14 @@ class ToolsScanner:
                             tools.append({'name': name, 'command': name, 'description': '', 'source': cfg})
 
         # Shell scripts at root
-        for f in PROJECT_ROOT.glob('*.sh'):
+        for f in tracked(sorted(PROJECT_ROOT.glob('*.sh'))):
             tools.append({'name': f.name, 'command': f'bash {f.name}', 'description': '', 'source': 'shell'})
 
         # .claude/skills
-        skills_dir = PROJECT_ROOT / '.claude' / 'skills'
-        if skills_dir.is_dir():
-            for skill_dir in skills_dir.iterdir():
-                if (skill_dir / 'SKILL.md').exists():
-                    tools.append({'name': f'/{skill_dir.name}', 'command': f'/{skill_dir.name}', 'description': 'Claude skill', 'source': 'skills'})
+        # Tracked only: skills linked into node_modules are absent from a worktree (#31).
+        for skill_md in tracked(sorted((PROJECT_ROOT / '.claude' / 'skills').glob('*/SKILL.md'))):
+            name = skill_md.parent.name
+            tools.append({'name': f'/{name}', 'command': f'/{name}', 'description': 'Claude skill', 'source': 'skills'})
 
         # Slash commands — commands/*.md and .claude/commands/*.md
         seen = {t['name'] for t in tools}
@@ -1213,7 +1236,7 @@ class ReverseProxyScanner:
                 pass
         # Caddyfile
         caddyfile = PROJECT_ROOT / 'Caddyfile'
-        if caddyfile.exists():
+        if tracked([caddyfile]):
             try:
                 source = caddyfile.read_text(encoding='utf-8', errors='replace')
                 for m in re.finditer(r'reverse_proxy\s+([^\n]+)', source):
@@ -1653,6 +1676,13 @@ def write_glossary(vocab: list[dict], stack: dict) -> Path:
         'entry_count': len(entries),
         'entries': entries,
     }
+    try:
+        old = json.loads(GLOSSARY.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        old = None
+    # Same content, new timestamp only: leave the file alone, or every run dirties it.
+    if isinstance(old, dict) and {**old, 'generated_at': None} == {**payload, 'generated_at': None}:
+        return GLOSSARY
     GLOSSARY.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + '\n',
                         encoding='utf-8')
     return GLOSSARY
@@ -1748,17 +1778,18 @@ def build_project_map(
         '14': 'Proxy routing, nginx/caddy config',
         '15': 'Auth flow, sessions, permissions',
         '16': 'Infrastructure overview, tech stack summary',
-        '17': 'Vocabulary learned from past sessions',
-        '18': 'Dead code review',
+        '17': 'Vocabulary learned from your sessions (local file, never committed)',
+        '18': 'Dead code review (local file, never committed)',
         '19': 'Finding documentation, READMEs, wikis',
     }
 
     for name_part, path in section_files:
         num = name_part.split('-')[0]
         display = name_part.replace('-', ' ').title()
-        size_kb = section_size_kb(path)
+        # A local section's size differs per machine; printing it would dirty this file.
+        size = 'local' if num in LOCAL_SECTIONS else f"{section_size_kb(path):.1f} KB"
         when = WHEN_TO_READ.get(num, '')
-        lines.append(f"| [{num}](sections/{path.name}) | {display} | {size_kb:.1f} KB | {when} |")
+        lines.append(f"| [{num}](sections/{path.name}) | {display} | {size} | {when} |")
 
     lines += build_structure_pointer()
     lines += [
@@ -1902,10 +1933,6 @@ def main() -> None:
 
     # 7. Update checksums
     save_checksums({'input_hash': checksum, 'generated_at': datetime.now().isoformat(), 'route_count': len(routes), 'model_count': len(models)})
-
-    # 8. Ensure learned-vocabulary.json exists
-    if not LEARNED_VOC.exists():
-        LEARNED_VOC.write_text('{}', encoding='utf-8')
 
     total_kb = sum(section_size_kb(p) for _, p in section_files)
     print(f"[generate] ✓ Done — {len(routes)} routes, {len(models)} models, {len(vocab)} vocab entries, {total_kb:.1f} KB total")
