@@ -115,6 +115,21 @@ def test_files_from_parents_and_home_are_listed_never_counted(tmp):
     assert "CLAUDE.local.md" not in out, "the same file reached twice is listed once"
 
 
+def test_unreadable_outside_file_never_blocks(tmp):
+    import os
+    root = make_project(tmp / "parent/project")
+    locked = tmp / "parent/CLAUDE.md"
+    locked.write_text("secret\n")
+    locked.chmod(0)
+    try:
+        if os.access(locked, os.R_OK):
+            return  # running as root: permissions can't be tested
+        r = check(root)
+        assert r.returncode == 0 and "Traceback" not in r.stderr, r.stdout + r.stderr
+    finally:
+        locked.chmod(0o644)
+
+
 def test_long_file_warns_but_passes(tmp):
     r = check(make_project(tmp, claude_md="line\n" * 250))
     assert r.returncode == 0 and "WARN  CLAUDE.md: 251 lines" in r.stdout, r.stdout

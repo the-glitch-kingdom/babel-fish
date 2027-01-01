@@ -1,6 +1,6 @@
 {
   "schema_version": "2.1",
-  "generated_at": "2027-01-01T19:29:24Z",
+  "generated_at": "2027-01-01T19:43:05Z",
   "source": ".claude/project-map/sections/01-vocabulary.md",
   "project": "babel-fish",
   "entry_count": 6,
@@ -20,7 +20,7 @@
       "section": "skill",
       "description": "Full-stack developer context for any project with Babel Fish installed. Provides instant access to project map, vocabula",
       "score": null,
-      "specificity": 0.2
+      "specificity": 0.1915
     },
     {
       "key": "policy",
@@ -36,7 +36,7 @@
       "section": "command",
       "description": "Get or set the babel-fish update policy (auto | nudge | off)",
       "score": null,
-      "specificity": 0.2
+      "specificity": 0.2128
     },
     {
       "key": "relink",
@@ -52,7 +52,7 @@
       "section": "command",
       "description": "Re-run the skill linker — refresh symlinks from node_modules into .claude/skills/",
       "score": null,
-      "specificity": 0.1111
+      "specificity": 0.1064
     },
     {
       "key": "status",
@@ -68,7 +68,7 @@
       "section": "command",
       "description": "Show installed version, latest available version, current update policy, and hook registration state",
       "score": null,
-      "specificity": 0.7333
+      "specificity": 0.7447
     },
     {
       "key": "structure bootstrap",
@@ -84,7 +84,7 @@
       "section": "skill",
       "description": "Set up, adopt or change a repo's structure manifest (.claude/structure.toml) — the approved folders, what each may hold,",
       "score": null,
-      "specificity": 0.1556
+      "specificity": 0.1489
     },
     {
       "key": "update",
@@ -100,7 +100,7 @@
       "section": "command",
       "description": "Update babel-fish to the latest version (runs npm update + re-links skills)",
       "score": null,
-      "specificity": 0.3333
+      "specificity": 0.3191
     }
   ]
 }

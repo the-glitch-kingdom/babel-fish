@@ -32,14 +32,17 @@ All notable changes to this project will be documented in this file.
   Both carry `paths:` frontmatter: CI and deploy files
   (`.github/workflows/**`, `.gitlab-ci.yml`, `Jenkinsfile`, `infra/deploy/**`
   and the like), and test folders, test files and test config. A new install
-  loads 3,871 fewer characters every session. Path-scoped rules don't load when
+  loads 3,698 fewer characters every session (3,871 out, 173 in for the new
+  git rule). Path-scoped rules don't load when
   a shell command edits the file, so `git-workflow.md` gains rule 7: read the CI
   and test rules before changing CI or tests.
 - **`ci-pipelines.md` additions (#53):** pull-request results within a target
   time (2 minutes, edit the number per repo); fewest jobs (hosted runners bill
   private repos per job, rounded up to a whole minute); no rerun after a merge
-  when the same tree passed on the pull request, with the full run scheduled
-  (this replaces "one full run on the default branch or a schedule"); the owner
+  when the same tree passed on the pull request: the check reuses that result
+  and reports success, never skipped, since a skipped job also skips every job
+  that `needs:` it (this replaces "one full run on the default branch or a
+  schedule"; the full run is scheduled); the owner
   agrees to each new or changed job first, with its run time before and after.
   Deployments rule 3: required reviewers only where the plan has them (GitHub
   Free, Pro and Team: public repos only), otherwise an environment limited to
@@ -58,8 +61,17 @@ All notable changes to this project will be documented in this file.
 
 Re-run `babel-fish init` (or `bash .claude/install.sh`) in each repo. The
 installer adds a `.gitignore` block for the per-machine files, untracks any an
-earlier install committed (they stay on disk, so mined vocabulary is kept:
-commit the staged removal), and migrates the pre-commit hook's `git add` line.
+earlier install committed (they stay on disk: commit the staged removal), and
+migrates the pre-commit hook's `git add` line.
+
+Git still replaces or deletes those files when you check out a branch that
+tracks them or merge the commit that untracks them. If the vocabulary goes, the
+next session rebuilds it from the transcripts still on disk (a cursor without
+its vocabulary re-mines everything); to keep older aliases, copy
+`learned-vocabulary.json` and `.mine-cursor.json` aside before switching
+branches and put them back after the merge. On other clones, where the files
+are usually modified, run `git restore` on them before pulling, or the pull
+refuses.
 Git history still holds vocabulary committed before; rewriting it is up to you.
 Rule files are written once and never overwritten, so existing repos keep their
 old `ci-pipelines.md`, `test-strategy.md` and `git-workflow.md`: copy the

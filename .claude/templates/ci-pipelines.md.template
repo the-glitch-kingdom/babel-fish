@@ -31,8 +31,10 @@ shorten a run.
    entries: build once and pass the artifact on, cache dependencies by lockfile hash, and use a
    matrix only for real differences (runtime versions, OS).
 4. **Scan what changed** (path filters, changed-files or affected-only modes), and never again after
-   the merge: a push to `{{DEFAULT_BRANCH}}` whose tree (`git rev-parse HEAD^{tree}`) already passed
-   on the pull request skips the checks. The full run is scheduled.
+   the merge: on a push to `{{DEFAULT_BRANCH}}`, a check whose tree (`git rev-parse HEAD^{tree}`)
+   already passed on the pull request reuses that result (a cache keyed by the tree) and reports
+   success. Never skip the job: a skipped job also skips every job that `needs:` it, deploys
+   included. The full run is scheduled.
 5. **Fail fast**: cheap checks (lint, types) before slow tests, independent jobs in parallel,
    dependent ones chained (`needs:`), superseded PR runs cancelled (`concurrency:` with
    `cancel-in-progress: true`).

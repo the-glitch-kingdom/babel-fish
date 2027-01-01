@@ -82,15 +82,23 @@ def also_loaded(own: dict[str, str]) -> dict[str, str]:
     seen = {(PROJECT_ROOT / k).resolve() for k in own}
     home = Path.home() / ".claude"
     # Claude Code's order, broadest first, so a file reached twice shows under its first name.
-    paths = [*MANAGED, home / "CLAUDE.md", *sorted((home / "rules").rglob("*.md"))]
+    try:
+        user_rules = sorted((home / "rules").rglob("*.md"))
+    except OSError:
+        user_rules = []
+    paths = [*MANAGED, home / "CLAUDE.md", *user_rules]
     paths += [d / n for d in reversed(PROJECT_ROOT.resolve().parents) if d != d.parent
               for n in ("CLAUDE.md", "CLAUDE.local.md")]
     out = {}
     for p in paths:
-        if not p.is_file() or p.resolve() in seen:
+        # A file the project doesn't own must never block its commit: unreadable means skipped.
+        try:
+            if not p.is_file() or p.resolve() in seen:
+                continue
+            seen.add(p.resolve())
+            text = p.read_text(encoding="utf-8", errors="replace")
+        except OSError:
             continue
-        seen.add(p.resolve())
-        text = p.read_text(encoding="utf-8", errors="replace")
         if p.parent != home and home in p.parents and path_scoped(text):
             continue
         shown = p.as_posix().replace(Path.home().as_posix(), "~", 1)

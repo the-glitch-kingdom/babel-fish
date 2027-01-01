@@ -706,6 +706,7 @@ def test_install_writes_standards_rules_once(tmp):
     for point in ("2 minutes", "Fewest jobs", "HEAD^{tree}", "owner agrees first", "public repos only"):
         assert point in ci, point
     assert "full run on" not in ci, "a full run after every merge contradicts 'never again after the merge'"
+    assert "Never skip the job" in ci, "a skipped check skips the deploy that needs: it"
     layout = (rules / "repo-structure.md").read_text()
     assert "{{" not in layout and "structure-check.py --detect" in layout, layout[:400]
     hygiene = (rules / "code-hygiene.md").read_text()
