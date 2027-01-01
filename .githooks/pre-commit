@@ -13,9 +13,11 @@ if echo "$STAGED_FILES" | grep -qE "$EXTENSIONS_PATTERN" 2>/dev/null; then
         if [ -n "$PYTHON" ]; then
             echo "[codebase-mapper] Regenerating project map..."
             if $PYTHON "$MAP_SCRIPT" 2>/dev/null; then
+                # Mined vocabulary and local sections 17/18 are per machine: never staged (#52).
                 git add .claude/project-map/PROJECT_MAP.md .claude/project-map/checksums.json \
-                        .claude/project-map/sections/*.md .claude/project-map/learned-vocabulary.json \
-                        .claude/project-map/glossary.json 2>/dev/null || true
+                        .claude/project-map/sections/ .claude/project-map/glossary.json \
+                        :!.claude/project-map/sections/17-learned-vocabulary.md \
+                        :!.claude/project-map/sections/18-dead-code.md 2>/dev/null || true
             fi
         fi
     fi

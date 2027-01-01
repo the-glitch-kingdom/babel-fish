@@ -3,8 +3,8 @@ title: Session vocabulary mining
 tier: reference
 domains: [architecture]
 status: active
-last_updated: '2026-09-04'
-version: '1.0.0'
+last_updated: '2027-01-01'
+version: '1.1.0'
 purpose: How mine-sessions.py turns Claude Code transcripts into learned aliases, and the transcript-shape assumptions it depends on
 ---
 
@@ -12,7 +12,8 @@ purpose: How mine-sessions.py turns Claude Code transcripts into learned aliases
 
 `mine-sessions.py` reads Claude Code transcripts and learns that when you say
 "the deals page", the file you meant was `src/features/deals/DealPipeline.tsx`.
-Those aliases feed section 01 (vocabulary) and section 17 (learned vocabulary).
+Those aliases feed section 17 (learned vocabulary) and section 18 (dead code),
+both local files.
 
 It is the only part of babel-fish that reads data from outside the repository,
 which makes it the part most exposed to a format it does not control.
@@ -83,6 +84,24 @@ about cost: `merge_learned()` **adds** scores, so re-mining a counted transcript
 inflates it without bound. Running at every session start without the cursor
 would corrupt the scores the feature exists to produce. `--all` forces a full
 re-mine.
+
+## Local only (3.6.0+)
+
+The vocabulary comes from one person's private conversations, so nothing built
+from it is committed ([#52](https://github.com/the-glitch-kingdom/babel-fish/issues/52)):
+
+- `learned-vocabulary.json`, `.mine-cursor.json` and sections 17 and 18 are in
+  `.gitignore` (the installer adds the block) and the pre-commit hook never
+  stages them. Section 01 and `glossary.json` carry no learned entries.
+- **Vocabulary and cursor stay together, in the main checkout.** In a linked
+  worktree, both `generate.py` and `mine-sessions.py` resolve them through
+  `git rev-parse --git-common-dir`, so a worktree never keeps a second copy
+  that would count the same transcripts twice. Transcripts of sessions started
+  inside a worktree are not mined (they sit under the worktree's own slug).
+- **A cursor without its vocabulary re-mines from scratch.** Once the file is
+  untracked, a pull on another machine deletes it while the cursor stays; the
+  miner then ignores the cursor instead of skipping everything. Deleting the
+  cursor alone still doubles every score.
 
 ## Timing
 

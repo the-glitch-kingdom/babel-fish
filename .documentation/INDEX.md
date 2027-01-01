@@ -3,7 +3,7 @@ title: Documentation Index
 tier: reference
 domains: [root]
 status: active
-last_updated: '2026-11-08'
+last_updated: '2027-01-01'
 version: '1.0.0'
 generated: true
 purpose: Navigation hub for all documentation
@@ -53,7 +53,7 @@ purpose: Navigation hub for all documentation
 
 | Document | Tier | Status | Updated | Purpose |
 |----------|------|--------|----------|---------|
-| [Babel-fish glossary contract](api/glossary-contract.md) | reference | active | 2026-11-07 | The glossary.json artifact babel-fish emits for machine consumers, and the stability rules around it |
+| [Babel-fish glossary contract](api/glossary-contract.md) | reference | active | 2027-01-01 | The glossary.json artifact babel-fish emits for machine consumers, and the stability rules around it |
 | [Skill parser contract](api/skill-parser-contract.md) | reference | active | 2026-09-04 | Which frontmatter fields SkillParser reads from skill and command manifests, and how they become vocabulary entries |
 
 ---
@@ -67,8 +67,8 @@ purpose: Navigation hub for all documentation
 | Document | Tier | Status | Updated | Purpose |
 |----------|------|--------|----------|---------|
 | [Grading semantics](architecture/grading-semantics.md) | reference | active | 2026-10-22 | What grader.py measures and what it deliberately does not, and why usefulness is warned about rather than scored |
-| [Project map watch set](architecture/project-map-watch-set.md) | reference | active | 2026-11-07 | How generate.py decides which files can trigger a regeneration, and why the rules differ per file kind |
-| [Session vocabulary mining](architecture/session-vocabulary-mining.md) | reference | active | 2026-09-04 | How mine-sessions.py turns Claude Code transcripts into learned aliases, and the transcript-shape assumptions it depends on |
+| [Project map watch set](architecture/project-map-watch-set.md) | reference | active | 2027-01-01 | How generate.py decides which files can trigger a regeneration, and why the rules differ per file kind |
+| [Session vocabulary mining](architecture/session-vocabulary-mining.md) | reference | active | 2027-01-01 | How mine-sessions.py turns Claude Code transcripts into learned aliases, and the transcript-shape assumptions it depends on |
 
 ---
 
@@ -164,7 +164,7 @@ purpose: Navigation hub for all documentation
 
 | Document | Tier | Status | Updated | Purpose |
 |----------|------|--------|----------|---------|
-| [Auto-loaded context check](standards/auto-loaded-context-check.md) | standard | active | 2026-10-25 | Documentation for auto-loaded context check |
+| [Auto-loaded context check](standards/auto-loaded-context-check.md) | standard | active | 2027-01-01 | Documentation for auto-loaded context check |
 | [Repo structure check](standards/repo-structure-check.md) | standard | active | 2026-09-30 | Reference for .claude/structure.toml and structure-check.py -- folders, lifecycle, environments, repo pointers, CLI, hook and CI |
 
 ---
@@ -187,7 +187,7 @@ purpose: Navigation hub for all documentation
 
 | Document | Tier | Status | Updated | Purpose |
 |----------|------|--------|----------|---------|
-| [Learned vocabulary is empty](troubleshooting/learned-vocabulary-empty.md) | guide | active | 2026-09-04 | Why section 17 has no entries, and how to tell an expected empty result from a broken miner |
+| [Learned vocabulary is empty](troubleshooting/learned-vocabulary-empty.md) | guide | active | 2027-01-01 | Why section 17 has no entries, and how to tell an expected empty result from a broken miner |
 | [Project map is empty or stale](troubleshooting/map-is-empty.md) | guide | active | 2026-09-04 | Symptom-cause-fix for an empty project map, a map that will not regenerate, and a stale section 19 |
 | [Structure check failures](troubleshooting/structure-check-failures.md) | guide | active | 2026-09-30 | Symptom-cause-fix for structure-check.py -- blocked commits, a check that never runs, unusable manifests, surprising detection |
 
@@ -205,6 +205,6 @@ purpose: Navigation hub for all documentation
 
 ## Maintenance
 
-- **Last generated:** 2026-11-08
+- **Last generated:** 2027-01-01
 - **Run maintenance:** `npx hit-em-with-the-docs maintain`
 - **Regenerate index:** `npx hit-em-with-the-docs index`

@@ -3,7 +3,7 @@ title: Standards Registry
 tier: reference
 domains: [standards]
 status: active
-last_updated: '2026-11-08'
+last_updated: '2027-01-01'
 version: '1.0.0'
 generated: true
 purpose: Quick reference for standards documentation
@@ -28,7 +28,7 @@ purpose: Quick reference for standards documentation
 
 ## Recently Updated
 
-- [Auto-loaded context check](auto-loaded-context-check.md) - 2026-10-25
+- [Auto-loaded context check](auto-loaded-context-check.md) - 2027-01-01
 - [Repo structure check](repo-structure-check.md) - 2026-09-30
 
 ## By Status
@@ -51,4 +51,4 @@ purpose: Quick reference for standards documentation
 
 ---
 
-*Last updated: 2026-11-08*
+*Last updated: 2027-01-01*

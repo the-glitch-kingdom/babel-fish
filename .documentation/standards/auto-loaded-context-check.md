@@ -8,8 +8,8 @@ audience:
 tags:
   - python
 status: active
-last_updated: 2026-10-25
-version: 1.1.0
+last_updated: 2027-01-01
+version: 1.2.0
 purpose: Documentation for auto-loaded context check
 estimated_read_time: 1 minute
 word_count: 162
@@ -33,7 +33,8 @@ upstreamed from glitch-stock-trading-rig, whose auto-loaded files had reached
 
 | Check | Default | Fails when |
 |---|---|---|
-| Budget | on, 60,000 chars | the total of every auto-loaded file exceeds `--budget` |
+| Budget | on, 40,000 chars (60,000 before 3.6.0) | the total of the project's auto-loaded files exceeds `--budget` |
+| Long file | on, warning only | a counted file is over 200 lines (Anthropic: "target under 200 lines per CLAUDE.md file") |
 | Pointers resolve | on | a pointer names a path that does not exist |
 | Rule lines | **off** — `--map-style` | a rules-file bullet is not `` - ALWAYS\|NEVER <rule> — <why> → `doc` `` |
 
@@ -42,6 +43,14 @@ upstreamed from glitch-stock-trading-rig, whose auto-loaded files had reached
 reads or edits a matching file, so it is listed under "path-scoped" and left out of
 the budget total; its pointers are still checked. A `paths:` key counts even if the
 YAML around it is broken, though Claude Code would then load the rule at launch.
+
+**Listed, never counted:** what Claude Code loads from outside the project —
+`CLAUDE.md` and `CLAUDE.local.md` in every parent folder, `~/.claude/CLAUDE.md`,
+`~/.claude/rules/` without `paths:`, and the managed policy file
+(`/etc/claude-code/CLAUDE.md`). These differ per machine, so counting them would
+let one person's commit pass and another's fail. A file reached twice (a
+symlink) is listed once. Plugin hook output, skill descriptions and MCP server
+instructions load too but can't be measured from files; the report says so.
 
 **Pointers recognised:**
 

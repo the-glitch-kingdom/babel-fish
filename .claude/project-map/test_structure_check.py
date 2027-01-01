@@ -701,13 +701,20 @@ def test_install_writes_standards_rules_once(tmp):
     # Path-scoped: frontmatter must survive rendering, or the rule loads every session.
     assert docker.startswith("---\npaths:\n") and (rules / "dependency-versions.md").read_text().startswith("---\npaths:\n")
     ci = (rules / "ci-pipelines.md").read_text()
-    assert ci.startswith("# ") and "{{" not in ci and "runs once" in ci and "## Deployments" in ci, ci[:400]
+    assert ci.startswith("---\npaths:\n") and "{{" not in ci and "runs once" in ci and "## Deployments" in ci, ci[:400]
+    # #53: the four added points, and the reviewers Free/Pro/Team lack in private repos.
+    for point in ("2 minutes", "Fewest jobs", "HEAD^{tree}", "owner agrees first", "public repos only"):
+        assert point in ci, point
+    assert "full run on" not in ci, "a full run after every merge contradicts 'never again after the merge'"
+    assert "Never skip the job" in ci, "a skipped check skips the deploy that needs: it"
     layout = (rules / "repo-structure.md").read_text()
     assert "{{" not in layout and "structure-check.py --detect" in layout, layout[:400]
     hygiene = (rules / "code-hygiene.md").read_text()
     assert hygiene.startswith("---\npaths:\n") and "{{" not in hygiene and "Keep tests lean" not in hygiene, hygiene[:400]
     tests = (rules / "test-strategy.md").read_text()
-    assert tests.startswith("# ") and "{{" not in tests and "lowest level" in tests and "can fail" in tests, tests[:400]
+    assert tests.startswith("---\npaths:\n") and "{{" not in tests and "lowest level" in tests and "can fail" in tests, tests[:400]
+    # Path-scoped rules miss edits made by shell command: an every-session rule points at them.
+    assert "Before changing CI or tests" in git, git[-400:]
     db = (rules / "database-schema.md").read_text()
     assert db.startswith("---\npaths:\n") and "{{" not in db and "idempotent" in db, db[:400]
     runs = (rules / "long-runs.md").read_text()
@@ -778,33 +785,65 @@ def test_installer_upgrades_a_hook_from_before_the_structure_check(tmp):
     assert hook.count("# ── Structure Check") == 1 and hook.count("# ── Context Check") == 1, hook
 
 
-def test_installer_upgrades_a_hook_that_never_staged_the_glossary(tmp):
-    """#29: an installed hook regenerated glossary.json but left it out of the commit."""
-    root = make_repo(tmp / "p", {"README.md": "x"}, manifest=None)
-    current = (REPO / ".githooks/pre-commit").read_text()
-    old = current.replace(" \\\n                        .claude/project-map/glossary.json 2>/dev/null", " 2>/dev/null")
-    assert "glossary.json" not in old
-    (root / ".githooks").mkdir()
-    (root / ".githooks/pre-commit").write_text(old)
-    (root / ".githooks/pre-commit").chmod(0o755)
-    install = ["bash", str(REPO / ".claude/install.sh"), str(root)]
-    for _ in range(2):  # a second run must leave the patched line alone
-        r = subprocess.run(install, capture_output=True, text=True)
-        assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-2000:]
-    hook = root / ".githooks/pre-commit"
-    assert hook.read_text().count("glossary.json") == 1 and os.access(hook, os.X_OK), hook.read_text()
+NEW_ADD = """                git add .claude/project-map/PROJECT_MAP.md .claude/project-map/checksums.json \\
+                        .claude/project-map/sections/ .claude/project-map/glossary.json \\
+                        :!.claude/project-map/sections/17-learned-vocabulary.md \\
+                        :!.claude/project-map/sections/18-dead-code.md 2>/dev/null || true"""
+# The git add line as installs wrote it before #29 (no glossary) and before #52 (3.5.0).
+OLD_ADDS = {
+    "pre-29": """                git add .claude/project-map/PROJECT_MAP.md .claude/project-map/checksums.json \\
+                        .claude/project-map/sections/*.md .claude/project-map/learned-vocabulary.json 2>/dev/null || true""",
+    "pre-52": """                git add .claude/project-map/PROJECT_MAP.md .claude/project-map/checksums.json \\
+                        .claude/project-map/sections/*.md .claude/project-map/learned-vocabulary.json \\
+                        .claude/project-map/glossary.json 2>/dev/null || true""",
+}
 
-    git = GIT + ["-c", "core.hooksPath=.githooks"]
-    subprocess.run(["git", "add", "-A"], cwd=root, check=True)
-    subprocess.run(git + ["commit", "-qm", "install"], cwd=root, check=True, capture_output=True)
-    (root / "app.py").write_text("def deals_page():\n    pass\n")
-    subprocess.run(["git", "add", "app.py"], cwd=root, check=True)
-    r = subprocess.run(git + ["commit", "-qm", "code"], cwd=root, capture_output=True, text=True)
-    assert r.returncode == 0, r.stdout + r.stderr
-    assert "codebase-mapper" in r.stdout + r.stderr, "hook never regenerated the map"
-    dirty = subprocess.run(["git", "status", "--porcelain", ".claude/project-map"], cwd=root,
-                           capture_output=True, text=True).stdout
-    assert dirty == "", f"hook regenerated but left map files out of the commit:\n{dirty}"
+
+def test_installer_upgrades_old_installs(tmp):
+    """#29: an installed hook left glossary.json out of the commit. #52: it staged the
+    mined vocabulary, and installs committed it; the upgrade untracks it, keeps it on
+    disk, and later commits leave the tree clean."""
+    current = (REPO / ".githooks/pre-commit").read_text()
+    comment = "                # Mined vocabulary and local sections 17/18 are per machine: never staged (#52).\n"
+    assert comment + NEW_ADD in current, "NEW_ADD no longer matches the hook"
+    for name, old_add in OLD_ADDS.items():
+        root = make_repo(tmp / name, {"README.md": "x"}, manifest=None)
+        (root / ".githooks").mkdir()
+        (root / ".githooks/pre-commit").write_text(current.replace(comment + NEW_ADD, old_add))
+        (root / ".githooks/pre-commit").chmod(0o755)
+        vocab = root / ".claude/project-map/learned-vocabulary.json"
+        vocab.parent.mkdir(parents=True)
+        vocab.write_text('{"zebrafication": {"score": 9, "targets": ["README.md"]}}')
+        subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+        subprocess.run(GIT + ["commit", "-qm", "old install"], cwd=root, check=True)
+
+        install = ["bash", str(REPO / ".claude/install.sh"), str(root)]
+        for _ in range(2):  # a second run must leave the patched line and the ignore block alone
+            r = subprocess.run(install, capture_output=True, text=True)
+            assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-2000:]
+        hook = root / ".githooks/pre-commit"
+        text = hook.read_text()  # migrated lines keep the old wrapping, so check content, not layout
+        assert "learned-vocabulary.json" not in text and text.count("project-map/glossary.json") == 1 \
+            and ":!.claude/project-map/sections/17-learned-vocabulary.md" in text and os.access(hook, os.X_OK), (name, text)
+        assert "zebrafication" in vocab.read_text(), "upgrade must keep the mined vocabulary"
+        assert (root / ".gitignore").read_text().count("# babel-fish: per-machine files") == 1
+        staged = subprocess.run(["git", "status", "--porcelain"], cwd=root, capture_output=True, text=True).stdout
+        assert "D  .claude/project-map/learned-vocabulary.json" in staged, staged
+
+        git = GIT + ["-c", "core.hooksPath=.githooks"]
+        subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+        subprocess.run(git + ["commit", "-qm", "install"], cwd=root, check=True, capture_output=True)
+        (root / "app.py").write_text("def deals_page():\n    pass\n")
+        subprocess.run(["git", "add", "app.py"], cwd=root, check=True)
+        r = subprocess.run(git + ["commit", "-qm", "code"], cwd=root, capture_output=True, text=True)
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert "codebase-mapper" in r.stdout + r.stderr, "hook never regenerated the map"
+        dirty = subprocess.run(["git", "status", "--porcelain", "--ignored=no"], cwd=root,
+                               capture_output=True, text=True).stdout
+        assert dirty == "", f"{name}: hook left map files out of the commit:\n{dirty}"
+        tree = subprocess.run(["git", "grep", "-l", "zebrafication", "HEAD"], cwd=root,
+                              capture_output=True, text=True).stdout
+        assert tree == "", f"{name}: mined vocabulary is in the committed tree: {tree}"
 
 
 def test_submodules_are_paths_like_any_other(tmp):

@@ -3,7 +3,7 @@ title: The pre-commit hook stages learned-vocabulary.json on every commit that t
 tier: fact
 domains:
   - devops
-status: active
+status: archived
 last_updated: 2026-11-07
 id: pre-commit-stages-learned-vocabulary-on-every-py-commit
 confidence: high
@@ -25,6 +25,8 @@ tags:
   - git-hooks
 invalidated_by:
   - the hook stops adding learned-vocabulary.json, or adds files only when generate.py actually regenerated
+archived_on: '2027-01-01'
+archived_from: knowledge-base/facts/pre-commit-stages-learned-vocabulary-on-every-py-commit.md
 ---
 
 # The pre-commit hook stages learned-vocabulary.json on every commit that touches a .py file

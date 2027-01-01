@@ -51,8 +51,8 @@ A 19-section project map, split into focused files so the AI loads only what's r
 | `14-reverse-proxy.md` | Nginx/Caddy routing config |
 | `15-auth-config.md` | Auth strategy and guards |
 | `16-infra-profile.md` | Docker, Terraform, cloud config |
-| `17-learned-vocabulary.md` | Aliases mined from your sessions |
-| `18-dead-code.md` | Unused exports and orphaned files |
+| `17-learned-vocabulary.md` | Aliases mined from your sessions (local, never committed) |
+| `18-dead-code.md` | Unused exports and orphaned files (local, never committed) |
 | `19-doc-pointers.md` | Links to external docs |
 
 Plus:
@@ -204,6 +204,8 @@ Every AI session is mined for vocabulary. When you say "the numbers page" and th
 
 Mining runs automatically at session start *(2.2.0+)*, detached and best-effort — it never delays or blocks a session. Only transcripts changed since the last run are read.
 
+The vocabulary stays on your machine *(3.6.0+)*: it is mined from your private conversations, so `learned-vocabulary.json`, its cursor and sections 17 and 18 are gitignored, and the committed map (section 01, `glossary.json`) is built from tracked files only. A commit from a worktree or a fresh clone therefore writes the same map as one from the main checkout; a worktree reads and mines the main checkout's vocabulary.
+
 Two things to expect:
 
 - **Aliases land one session late.** A session's transcript isn't written until it ends, so what you say today is mined at the *next* session start.
@@ -229,15 +231,15 @@ A repo that already has a runbook keeps it; the installer appends the template's
 
 ## Standards Rules
 
-`init` also writes eleven rules into `.claude/rules/`. Seven load every session. `dependency-versions.md`, `docker-volumes.md`, `code-hygiene.md` and `database-schema.md` carry `paths:` frontmatter, so Claude Code loads them only when Claude works with a matching file (a manifest, Dockerfile, compose file, CI workflow, source file, migration or model):
+`init` also writes eleven rules into `.claude/rules/`. Five load every session. `dependency-versions.md`, `docker-volumes.md`, `ci-pipelines.md`, `code-hygiene.md`, `test-strategy.md` and `database-schema.md` carry `paths:` frontmatter, so Claude Code loads them only when Claude reads, writes or edits a matching file (a manifest, Dockerfile, compose file, CI workflow, source file, test, migration or model). A shell command such as `sed -i` does not load them, so `git-workflow.md` tells Claude to read the CI and test rules before changing those files:
 
 | File | Says |
 |------|------|
-| `git-workflow.md` | Branch before any change; never push or merge the default branch without explicit permission; branch → PR → **wait**; sync the default branch at session start and after merges; never `--no-verify` |
+| `git-workflow.md` | Branch before any change; never push or merge the default branch without explicit permission; branch → PR → **wait**; sync the default branch at session start and after merges; never `--no-verify`; read the CI and test rules before changing CI or tests |
 | `secrets-management.md` | No hardcoded URLs, passwords, keys, tokens or connection strings; all of them go in the root `.env` (or wherever the repo already keeps it, e.g. `structure.toml`'s `env_file`); only `.env.example` is committed; reuse an existing variable before adding one (one value, one variable; prefixed framework copies like `VITE_` reference the original); the real `.env` is `chmod 600` (the structure check warns otherwise) and reaches containers through `env_file:`, never a bind mount |
 | `dependency-versions.md` | Latest stable version of everything (newest LTS where one exists), looked up, not remembered; the only exception is a version that was tried and failed, pinned with a recorded reason |
 | `docker-volumes.md` | Named volumes for anything a container stores; never anonymous volumes; a bind mount only when a host path is required (entrypoint/init scripts, host-provided config or certs, dev live reload, sockets), commented and `:ro`; never `down -v` / `volume rm` / `prune` without permission; Docker files under `infra/compose/` and `infra/docker/<service>/` |
-| `ci-pipelines.md` | Every CI scan, build, install and test runs once: extend an existing job before adding one, build once and pass artifacts, cache by lockfile, matrix only for real differences; scan what changed, with one full run on the default branch or a schedule; cheap checks first, superseded runs cancelled; never drop or skip a check for speed. Security scanning: one tool per kind of scan, each scan once where cheapest, new high/critical findings fail the build, no `continue-on-error`. Deployments: build once and promote the same artifact, deploy jobs gated on checks that already passed (never rerun), one workflow parameterized by environment, deploys queued not cancelled, health check and rollback |
+| `ci-pipelines.md` | Pull-request results within a target time (2 minutes by default, editable); every CI scan, build, install and test runs once: extend an existing job before adding one, fewest jobs (private repos pay a rounded-up minute per job), build once and pass artifacts, cache by lockfile, matrix only for real differences; scan what changed, after the merge a check reuses the PR's result for the same tree instead of rerunning (never skipped, so deploys that `needs:` it still run), full run on a schedule; cheap checks first, superseded runs cancelled; new or changed jobs agreed with the owner first, with run times; never drop or skip a check for speed. Security scanning: one tool per kind of scan, each scan once where cheapest, new high/critical findings fail the build, no `continue-on-error`. Deployments: build once and promote the same artifact, deploy jobs gated on checks that already passed (never rerun), one workflow parameterized by environment, production behind required reviewers where the plan has them (otherwise limited to the default branch or release tags), deploys queued not cancelled, health check and rollback |
 | `repo-structure.md` | Decide where a file belongs before creating it: follow `.claude/structure.toml` when there is one; otherwise suggest setting one up (`--detect`, `structure-bootstrap`) and use the default layout for anything the repo has no place for; no catch-all folders |
 | `code-hygiene.md` | Remove dead code in the change that kills it; delete debug and scaffolding code before committing; propose, don't silently delete, dead code you didn't create |
 | `test-strategy.md` | Every new test proven to fail against broken code before it is trusted; each behavior tested once, at the lowest level that proves it (mostly unit, integration at the seams, a few end-to-end journeys); extend or parametrize an existing test before adding one, share expensive setup per run; no `sleep`, fakes for network and clock, parallel-safe, flaky tests fixed not retried, slowest tests watched; tests only in the test folder; delete tests of removed code, never skip a failing one |
@@ -253,8 +255,10 @@ Each is written **once** and then belongs to the repo: re-running the installer 
 
 Everything in `CLAUDE.md` and `.claude/rules/` loads into every session, and past Claude Code's 150k-char limit rules stop binding silently. When those files are staged, the pre-commit hook runs `context-check.py` and blocks the commit if:
 
-- the total exceeds the budget (default 60,000 chars), or
+- the total exceeds the budget (default 40,000 chars since 3.6.0; path-scoped rules don't count), or
 - a pointer names a file that doesn't exist. hewtd only link-checks inside `.documentation/`, so a renamed doc breaks a rule's pointer unnoticed.
+
+It also lists what loads from outside the project: `CLAUDE.md` and `CLAUDE.local.md` in parent folders, `~/.claude/CLAUDE.md`, `~/.claude/rules/` and the managed policy file. Those differ per machine, so they never count towards the budget. A file over 200 lines gets a warning (Anthropic suggests under 200 lines per `CLAUDE.md`). Plugin hook output, skill descriptions and MCP server instructions also load but can't be measured from files.
 
 Opt in to `--map-style` to also require every rule bullet to read `` - ALWAYS|NEVER <rule> — <why> → `doc` ``. See [auto-loaded context check](./.documentation/standards/auto-loaded-context-check.md).
 
@@ -300,10 +304,10 @@ Or ask Claude to *"set up the repo structure"*. The `structure-bootstrap` skill 
 │   ├── context-check.py         # Budget + pointer check for auto-loaded files
 │   ├── structure-check.py       # Files vs .claude/structure.toml (opt-in)
 │   ├── PROJECT_MAP.md           # TOC + quick routing guide
-│   ├── sections/                # 19 focused section files
+│   ├── sections/                # 19 focused section files (17 and 18 are local, gitignored)
 │   ├── reports/                 # Install and iteration reports
 │   ├── checksums.json           # Skip regeneration if unchanged
-│   └── learned-vocabulary.json  # Persisted session aliases
+│   └── learned-vocabulary.json  # Mined session aliases: local and gitignored, never committed
 ├── structure.toml               # Your repo's structure manifest (you own it; never overwritten)
 ├── templates/structure/         # Layouts: single, monorepo, multi-repo
 ├── rules/

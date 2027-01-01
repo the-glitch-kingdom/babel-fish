@@ -227,6 +227,43 @@ def test_project_root_relocates_miner_output(m, root):
     assert m.LEARNED_VOC.parent.is_dir()
 
 
+def test_cursor_without_vocabulary_mines_everything_again(m, root, monkey_home):
+    """Once the vocabulary was untracked, a pull on another machine deletes it while
+    the cursor stays: every transcript would be skipped and the vocabulary lost (#52)."""
+    import json, os, subprocess
+    (root / "src").mkdir(parents=True, exist_ok=True)
+    (root / "src/deals.py").write_text("# deals\n")
+    d = monkey_home / ".claude" / "projects" / str(root).replace("/", "-")
+    d.mkdir(parents=True)
+    write_transcript(d / "s.jsonl", [e for _ in range(6) for e in (
+        user_msg("update the deals page please"),
+        tool_msg("Read", {"file_path": str(root / "src/deals.py")}), tool_result())])
+    cursor = root / ".claude/project-map/.mine-cursor.json"
+    cursor.parent.mkdir(parents=True, exist_ok=True)
+    cursor.write_text(json.dumps({"last_mined_mtime": 9e12}))  # "everything already mined"
+    r = subprocess.run([sys.executable, str(HERE / "mine-sessions.py"), "--project-root", str(root)],
+                       env={**os.environ, "HOME": str(monkey_home)}, capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    vocab = root / ".claude/project-map/learned-vocabulary.json"
+    assert vocab.exists() and "deals" in json.loads(vocab.read_text()), r.stdout
+
+
+def test_worktree_mines_into_the_main_checkout(m, root):
+    """A worktree had no cursor, so it would re-mine every transcript and, once its
+    vocabulary was merged, count each score twice (#52)."""
+    import subprocess
+    git = ["git", "-c", "user.email=t@t", "-c", "user.name=t", "-C", str(root)]
+    subprocess.run(git + ["init", "-q", "-b", "main"], check=True)
+    (root / "a.txt").write_text("a\n")
+    subprocess.run(git + ["add", "a.txt"], check=True)
+    subprocess.run(git + ["commit", "-qm", "a"], check=True)
+    wt = root.parent / "wt"
+    subprocess.run(git + ["worktree", "add", "-q", str(wt)], check=True)
+    m.configure_paths(wt)
+    assert m.PROJECT_ROOT == root, m.PROJECT_ROOT
+    assert m.LEARNED_VOC.parent == m.MINE_CURSOR.parent == root / ".claude/project-map", m.LEARNED_VOC
+
+
 def main() -> int:
     import inspect
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]

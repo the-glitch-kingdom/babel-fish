@@ -24,6 +24,7 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -37,6 +38,18 @@ MINE_CURSOR  = SCRIPT_DIR / ".mine-cursor.json"
 PROJECT_ROOT = SCRIPT_DIR.parent.parent
 
 
+def main_checkout(root: Path) -> Path:
+    """The main working tree when `root` is a linked worktree, else `root` (same as generate.py)."""
+    try:
+        out = subprocess.run(['git', '-C', str(root), 'rev-parse', '--path-format=absolute',
+                              '--git-dir', '--git-common-dir'],
+                             capture_output=True, text=True, check=True, timeout=10).stdout.split()
+        git_dir, common = Path(out[0]), Path(out[1])
+    except (OSError, subprocess.SubprocessError, IndexError):
+        return root
+    return common.parent if git_dir != common and common.name == '.git' else root
+
+
 def configure_paths(project_root: Path) -> None:
     """Write mined aliases into project_root's map, not the script's own.
 
@@ -45,6 +58,9 @@ def configure_paths(project_root: Path) -> None:
     its aliases into this one's learned vocabulary.
     """
     global PROJECT_ROOT, LEARNED_VOC, MINE_CURSOR
+    # A linked worktree mines into the main checkout: the vocabulary and its cursor
+    # are per machine and live there together, never as a second copy (#52).
+    project_root = main_checkout(project_root)
     PROJECT_ROOT = project_root
     map_dir      = project_root / '.claude' / 'project-map'
     LEARNED_VOC  = map_dir / 'learned-vocabulary.json'
@@ -513,8 +529,7 @@ def main() -> None:
                         help='Ignore the incremental cursor and re-mine every transcript')
     args = parser.parse_args()
 
-    if args.project_root:
-        configure_paths(args.project_root.resolve())
+    configure_paths((args.project_root or PROJECT_ROOT).resolve())
 
     print(f"[mine-sessions] Project root: {PROJECT_ROOT}")
 
@@ -535,7 +550,9 @@ def main() -> None:
 
     # Only transcripts touched since the last run. Without this, every session
     # start re-reads the whole history AND re-adds its scores.
-    cursor = 0.0 if args.all else load_cursor()
+    # A cursor without its vocabulary (a pull deleted the once-tracked file, #52) would
+    # skip everything already mined and lose it: start over, nothing is counted twice.
+    cursor = 0.0 if args.all or not LEARNED_VOC.exists() else load_cursor()
     newest = max((f.stat().st_mtime for f in session_files), default=0.0)
     if cursor:
         session_files = [f for f in session_files if f.stat().st_mtime > cursor]

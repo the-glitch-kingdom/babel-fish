@@ -3,7 +3,7 @@ title: Testing Registry
 tier: reference
 domains: [testing]
 status: active
-last_updated: '2026-11-08'
+last_updated: '2027-01-01'
 version: '1.0.0'
 generated: true
 purpose: Quick reference for testing documentation
@@ -36,4 +36,4 @@ purpose: Quick reference for testing documentation
 
 ---
 
-*Last updated: 2026-11-08*
+*Last updated: 2027-01-01*

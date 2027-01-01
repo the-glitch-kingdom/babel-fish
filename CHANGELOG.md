@@ -2,6 +2,81 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Fixed
+
+- **Session mining no longer dirties `main` or publishes your chats (#52).** The
+  miner rewrote `learned-vocabulary.json` at every session start and the
+  pre-commit hook staged it, so words mined from private conversations rode
+  along in unrelated commits. The vocabulary, its cursor and sections 17
+  (learned vocabulary) and 18 (dead code) are now local, gitignored files. The
+  committed section 01 and `glossary.json` no longer carry learned entries
+  (`glossary.json` schema 2.1: `score` stays, always `null`). The hook no longer
+  stages the vocabulary.
+- **Commits from a worktree or a fresh clone no longer degrade the map (#31).**
+  `generate.py` reads tracked files only (`git ls-files --cached`; a repo that
+  tracks nothing yet falls back to its non-ignored files): no untracked files,
+  no real `.env`, no skills symlinked into `node_modules`. The fallback project
+  name is the main checkout's folder, not the worktree's. In a linked worktree,
+  `generate.py` and `mine-sessions.py` use the main checkout's vocabulary and
+  cursor, kept together so no transcript is counted twice.
+- A cursor whose vocabulary is gone (for example deleted by a pull once the file
+  is untracked) now re-mines from scratch instead of skipping everything.
+  `generate.py` no longer creates an empty vocabulary file.
+- `glossary.json` is left alone when only its timestamp would change.
+
+### Changed
+
+- **`ci-pipelines.md` and `test-strategy.md` load only where they apply (#53).**
+  Both carry `paths:` frontmatter: CI and deploy files
+  (`.github/workflows/**`, `.gitlab-ci.yml`, `Jenkinsfile`, `infra/deploy/**`
+  and the like), and test folders, test files and test config. A new install
+  loads 3,698 fewer characters every session (3,871 out, 173 in for the new
+  git rule). Path-scoped rules don't load when
+  a shell command edits the file, so `git-workflow.md` gains rule 7: read the CI
+  and test rules before changing CI or tests.
+- **`ci-pipelines.md` additions (#53):** pull-request results within a target
+  time (2 minutes, edit the number per repo); fewest jobs (hosted runners bill
+  private repos per job, rounded up to a whole minute); no rerun after a merge
+  when the same tree passed on the pull request: the check reuses that result
+  and reports success, never skipped, since a skipped job also skips every job
+  that `needs:` it (this replaces "one full run on the default branch or a
+  schedule"; the full run is scheduled); the owner
+  agrees to each new or changed job first, with its run time before and after.
+  Deployments rule 3: required reviewers only where the plan has them (GitHub
+  Free, Pro and Team: public repos only), otherwise an environment limited to
+  the default branch or release tags.
+
+- **`context-check.py` shows everything that loads (#53).** It lists what Claude
+  Code also loads from outside the project (`CLAUDE.md` and `CLAUDE.local.md`
+  in parent folders, `~/.claude/CLAUDE.md`, `~/.claude/rules/`, the managed
+  policy file) on a separate line, never counted towards the budget, since it
+  differs per machine. It says that plugin hook output, skill descriptions and
+  MCP server instructions are not counted. The default budget drops from
+  60,000 to 40,000 characters, and a file over 200 lines gets a warning that
+  never blocks. A repo over 40,000 passes `--budget N` in its pre-commit hook.
+
+### Upgrading
+
+Re-run `babel-fish init` (or `bash .claude/install.sh`) in each repo. The
+installer adds a `.gitignore` block for the per-machine files, untracks any an
+earlier install committed (they stay on disk: commit the staged removal), and
+migrates the pre-commit hook's `git add` line.
+
+Git still replaces or deletes those files when you check out a branch that
+tracks them or merge the commit that untracks them. If the vocabulary goes, the
+next session rebuilds it from the transcripts still on disk (a cursor without
+its vocabulary re-mines everything); to keep older aliases, copy
+`learned-vocabulary.json` and `.mine-cursor.json` aside before switching
+branches and put them back after the merge. On other clones, where the files
+are usually modified, run `git restore` on them before pulling, or the pull
+refuses.
+Git history still holds vocabulary committed before; rewriting it is up to you.
+Rule files are written once and never overwritten, so existing repos keep their
+old `ci-pipelines.md`, `test-strategy.md` and `git-workflow.md`: copy the
+`paths:` blocks, the new CI points and git rule 7 from the templates by hand.
+
 ## [3.5.0] - 2026-12-08
 
 ### Added

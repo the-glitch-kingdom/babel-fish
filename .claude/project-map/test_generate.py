@@ -209,7 +209,7 @@ def test_glossary_json_written_and_shaped(g):
     assert data["entry_count"] == len(data["entries"])
     assert data["schema_version"].count(".") == 1, data["schema_version"]
 
-    assert data["schema_version"] == "2.0", "#38 changed canonical_path's meaning"
+    assert data["schema_version"] == "2.1", "#52: learned entries left the glossary"
     for e in data["entries"]:
         assert set(e) == {"key", "aliases", "canonical_path", "paths", "dirs", "section",
                           "description", "score", "specificity"}, e
@@ -221,42 +221,17 @@ def test_glossary_json_written_and_shaped(g):
 
 # ── Glossary quality (#38) ───────────────────────────────────────────────────
 
-def learned_glossary(g, learned: dict, corpus=(), include_tests=False) -> dict:
-    """learned-vocabulary.json -> glossary.json, through the same steps main() runs."""
+def test_learned_vocabulary_never_reaches_committed_outputs(g):
+    """Mined words come from private chats on one machine (#52): the committed
+    vocabulary and glossary never carry them; local section 17 does."""
     import json
-    g.LEARNED_VOC.write_text(json.dumps(learned))
+    g.LEARNED_VOC.write_text(json.dumps({"zebrafication": {
+        "score": 9.0, "source": "session-mined", "targets": ["install.sh"], "last_seen": "2026-12-30"}}))
     vocab = g.VocabularyBuilder().build([], [], [], [], g.load_stack(), g.SkillParser().parse())
-    vocab = g.finalize_vocab(vocab, [g.PROJECT_ROOT / c for c in corpus], include_tests)
-    data = json.loads(g.write_glossary(vocab, g.load_stack()).read_text())
-    return {e["key"]: e for e in data["entries"]}
-
-
-def test_learned_paths_are_single_existing_files(g):
-    """canonical_path was every target joined with ', ', directories and
-    deleted files included."""
-    (g.PROJECT_ROOT / "src").mkdir()
-    (g.PROJECT_ROOT / "src/deals.py").write_text("")
-    (g.PROJECT_ROOT / "tests").mkdir()
-    (g.PROJECT_ROOT / "tests/test_deals.py").write_text("")
-    learned = {"deal pipeline": {"score": 6.5, "source": "session-mined",
-               "targets": ["src/deals.py", "src", "gone.py", "tests/test_deals.py"]}}
-
-    e = learned_glossary(g, learned)["deal pipeline"]
-    assert e["canonical_path"] == "src/deals.py", e
-    assert e["paths"] == ["src/deals.py"], "files only; gone.py and the test file dropped"
-    assert e["dirs"] == ["src"], e
-    for entry in learned_glossary(g, learned).values():
-        assert "," not in (entry["canonical_path"] or ""), entry
-        for p in entry["paths"]:
-            assert (g.PROJECT_ROOT / p).is_file(), p
-
-    e = learned_glossary(g, learned, include_tests=True)["deal pipeline"]
-    assert "tests/test_deals.py" in e["paths"], "--include-tests keeps test files"
-
-
-def test_learned_entry_with_no_existing_file_is_dropped(g):
-    e = learned_glossary(g, {"old thing": {"score": 9, "source": "session-mined", "targets": ["gone.py"]}})
-    assert "old thing" not in e, e
+    vocab = g.finalize_vocab(vocab, [])
+    assert "zebrafication" not in g.write_glossary(vocab, g.load_stack()).read_text()
+    assert "zebrafication" not in g.build_vocabulary_section(vocab)
+    assert "zebrafication" in g.build_learned_vocab_section()
 
 
 def test_spellings_share_one_entry(g):
@@ -276,24 +251,13 @@ def test_score_and_specificity_are_numbers(g):
     (g.PROJECT_ROOT / "src").mkdir()
     (g.PROJECT_ROOT / "src/deals.py").write_text("class DealPipeline: pass\n")
     (g.PROJECT_ROOT / "src/other.py").write_text("pass\n")
-    entries = learned_glossary(g, {"deal pipeline": {"score": 6.5, "source": "session-mined",
-                                                     "targets": ["src/deals.py"]}},
-                               corpus=["src/deals.py", "src/other.py"])
-    e = entries["deal pipeline"]
-    assert e["score"] == 6.5, e
-    assert e["specificity"] == 0.5, "camelCase in one of two files"
-    assert all(isinstance(x["specificity"], float) for x in entries.values()), entries
-    assert entries["deploy"]["score"] is None, "score is a learned field"
-
-
-def test_generic_learned_single_word_is_dropped(g):
-    for i in range(5):
-        (g.PROJECT_ROOT / f"f{i}.py").write_text("config = 1\n")
-    learned = {w: {"score": 9, "source": "session-mined", "targets": ["f0.py"]}
-               for w in ("config", "zebrafication")}
-    entries = learned_glossary(g, learned, corpus=[f"f{i}.py" for i in range(5)])
-    assert "config" not in entries, "in every file: a common word, not a name"
-    assert "zebrafication" in entries, entries
+    vocab = g.VocabularyBuilder().build([], [{"name": "DealPipeline", "file": "src/deals.py"}],
+                                        [], [], g.load_stack(), g.SkillParser().parse())
+    vocab = g.finalize_vocab(vocab, [g.PROJECT_ROOT / "src/deals.py", g.PROJECT_ROOT / "src/other.py"])
+    by_key = {v["alias"]: v for v in vocab}
+    assert by_key["deal pipeline"]["specificity"] == 0.5, "camelCase in one of two files"
+    assert all(isinstance(v["specificity"], float) for v in vocab), vocab
+    assert all(v["score"] is None for v in vocab), "score was a learned field; kept null for the schema"
 
 
 def test_test_paths_detected(g):
@@ -320,7 +284,7 @@ def test_main_excludes_test_models(g):
         return json.loads(g.GLOSSARY.read_text())
 
     data = run()
-    assert data["schema_version"] == "2.0"
+    assert data["schema_version"] == "2.1"
     keys = {e["key"] for e in data["entries"]}
     assert "invoice" in keys and "forbidding" not in keys, keys
     assert "forbidding" in {e["key"] for e in run("--include-tests")["entries"]}
@@ -336,10 +300,14 @@ def test_repo_files_skips_gitignored_files(g):
     (root / ".gitignore").write_text(".mypy_cache/\n")
     (root / ".mypy_cache").mkdir()
     (root / ".mypy_cache/deal.data.json").write_text('{"deal": 1}')
+    files = {g._rel(f) for f in g.repo_files()}
+    assert ".mypy_cache/deal.data.json" not in files, "nothing tracked yet: non-ignored files only"
+    assert "install.sh" in files, files
+    subprocess.run(["git", "-C", str(root), "add", "install.sh", ".gitignore"], check=True)
     (root / "untracked.py").write_text("x = 1\n")  # not ignored, not yet added
     files = {g._rel(f) for f in g.repo_files()}
-    assert ".mypy_cache/deal.data.json" not in files, files
-    assert "untracked.py" in files and "install.sh" in files, files
+    assert "untracked.py" not in files, "#31: untracked files differ per checkout"
+    assert ".mypy_cache/deal.data.json" not in files and "install.sh" in files, files
     assert ".mypy_cache/deal.data.json" not in {g._rel(f) for f in g.collect_watched_files()}
 
 
@@ -527,6 +495,93 @@ def test_redact_secrets_keeps_the_shape(g):
     assert g.redact_secrets("| `password=hunter2` |") == "| `[REDACTED]` |"
     for token in ("ghp_" + "a" * 36, "xoxb-1234567890-abc", "AKIA" + "A" * 16, "sk-ant-" + "b" * 20):
         assert g.redact_secrets(f"x {token} y") == "x [REDACTED] y", token
+
+
+# ── Committed map from tracked files only (#31, #52) ─────────────────────────
+
+def git(root: Path, *args: str) -> str:
+    import subprocess
+    return subprocess.run(["git", "-C", str(root), "-c", "user.email=t@t", "-c", "user.name=t", *args],
+                          check=True, capture_output=True, text=True).stdout
+
+
+def committed_map(root: Path) -> dict[str, str]:
+    """Every committed map file, timestamps blanked; local sections 17/18 left out.
+    checksums.json is left out too: it is a cache key over paths and mtimes, per checkout."""
+    import re
+    out = root / ".claude/project-map"
+    files = {p.relative_to(out).as_posix(): p.read_text() for p in out.rglob("*")
+             if p.is_file() and p.suffix in (".md", ".json") and p.name != "learned-vocabulary.json"
+             and not p.name.startswith(("17-", "18-")) and p.name != "checksums.json"}
+    return {k: re.sub(r'\d{4}-\d\d-\d\d[T ]\d\d:\d\d[^"\s]*', "T", v) for k, v in files.items()}
+
+
+def make_local_only_inputs(root: Path) -> None:
+    """A tracked app plus everything a checkout may or may not have."""
+    import json
+    (root / "app.py").write_text('import os\nDB = os.getenv("DATABASE_URL")\n')
+    (root / ".env.example").write_text("DATABASE_URL=\n")
+    (root / ".gitignore").write_text(".env\nnode_modules/\n.claude/project-map/learned-vocabulary.json\n")
+    git(root, "init", "-q", "-b", "main")
+    git(root, "add", ".")
+    git(root, "commit", "-qm", "init")
+    (root / ".env").write_text("DATABASE_URL=x\nLOCALONLYNAME=y\n")
+    (root / "draft_untracked.py").write_text("x = 1\n")
+    (root / "node_modules/pkg/linkedskill").mkdir(parents=True)
+    (root / "node_modules/pkg/linkedskill/SKILL.md").write_text("---\nname: linkedskill\ndescription: d\n---\n")
+    (root / ".claude/skills").mkdir(parents=True, exist_ok=True)
+    (root / ".claude/skills/linkedskill").symlink_to(root / "node_modules/pkg/linkedskill")
+    (root / ".claude/project-map").mkdir(parents=True, exist_ok=True)
+    (root / ".claude/project-map/learned-vocabulary.json").write_text(json.dumps({"zebrafication": {
+        "score": 9.0, "source": "session-mined", "targets": ["app.py"], "last_seen": "2026-12-30"}}))
+
+
+def run_generate(root: Path) -> None:
+    import subprocess
+    r = subprocess.run([sys.executable, str(HERE / "generate.py"), "--force", "--project-root", str(root)],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-2000:]
+
+
+def test_local_only_inputs_never_reach_committed_map(g):
+    root = g.PROJECT_ROOT
+    make_local_only_inputs(root)
+    run_generate(root)
+    for name, text in committed_map(root).items():
+        for planted in ("zebrafication", "LOCALONLYNAME", "draft_untracked", "linkedskill"):
+            assert planted not in text, f"{planted} (local only) reached {name}"
+    local17 = (root / ".claude/project-map/sections/17-learned-vocabulary.md").read_text()
+    assert "zebrafication" in local17, "local section 17 still shows the mined vocabulary"
+    assert "| local |" in (root / ".claude/project-map/PROJECT_MAP.md").read_text()
+
+
+def test_worktree_and_main_checkout_give_the_same_map(g):
+    root = g.PROJECT_ROOT
+    make_local_only_inputs(root)
+    run_generate(root)
+    wt = root.parent / (root.name + "-wt")
+    git(root, "worktree", "add", "-q", str(wt), "-b", "wt", "main")
+    try:
+        run_generate(wt)
+        assert committed_map(wt) == committed_map(root), "#31: a worktree commit rewrites the map"
+        m = load_generate(wt)
+        assert m.LEARNED_VOC == root / ".claude/project-map/learned-vocabulary.json", m.LEARNED_VOC
+        assert "zebrafication" in (wt / ".claude/project-map/sections/17-learned-vocabulary.md").read_text()
+    finally:
+        git(root, "worktree", "remove", "--force", str(wt))
+
+
+def test_glossary_not_rewritten_for_a_new_timestamp_only(g):
+    import json
+    vocab = g.VocabularyBuilder().build([], [], [], [], g.load_stack(), g.SkillParser().parse())
+    path = g.write_glossary(vocab, g.load_stack())
+    data = json.loads(path.read_text())
+    data["generated_at"] = "KEPT"
+    path.write_text(json.dumps(data))
+    g.write_glossary(vocab, g.load_stack())
+    assert json.loads(path.read_text())["generated_at"] == "KEPT", "unchanged content was rewritten"
+    g.write_glossary(vocab[:-1], g.load_stack())
+    assert json.loads(path.read_text())["generated_at"] != "KEPT", "changed content must be written"
 
 
 def main() -> int:

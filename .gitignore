@@ -1,6 +1,5 @@
 node_modules/
 *.tgz
-.claude/.babel-fish-update-cache.json
 package-lock.json
 
 # hit-em-with-the-docs generated reports (timestamped, regenerated on every run)
@@ -10,5 +9,9 @@ package-lock.json
 # Python bytecode from the project-map scripts
 __pycache__/
 
-# Per-machine mining cursor (transcript mtimes) — not repo content
+# babel-fish: per-machine files, never committed (mined from your sessions)
+.claude/project-map/learned-vocabulary.json
 .claude/project-map/.mine-cursor.json
+.claude/project-map/sections/17-learned-vocabulary.md
+.claude/project-map/sections/18-dead-code.md
+.claude/.babel-fish-update-cache.json

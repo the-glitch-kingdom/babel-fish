@@ -3,7 +3,7 @@ title: Architecture Registry
 tier: reference
 domains: [architecture]
 status: active
-last_updated: '2026-11-08'
+last_updated: '2027-01-01'
 version: '1.0.0'
 generated: true
 purpose: Quick reference for architecture documentation
@@ -29,9 +29,9 @@ purpose: Quick reference for architecture documentation
 
 ## Recently Updated
 
-- [Project map watch set](project-map-watch-set.md) - 2026-11-07
+- [Project map watch set](project-map-watch-set.md) - 2027-01-01
+- [Session vocabulary mining](session-vocabulary-mining.md) - 2027-01-01
 - [Grading semantics](grading-semantics.md) - 2026-10-22
-- [Session vocabulary mining](session-vocabulary-mining.md) - 2026-09-04
 
 ## By Status
 
@@ -53,4 +53,4 @@ purpose: Quick reference for architecture documentation
 
 ---
 
-*Last updated: 2026-11-08*
+*Last updated: 2027-01-01*
